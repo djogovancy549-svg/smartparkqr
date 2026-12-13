@@ -64,4 +64,39 @@ class SmartParkCryptoTest {
         val invalidSig = SmartParkCrypto.parseAdminQrPayload("PRK-S1-20261213-1111.NOT_HEX!")
         assertEquals(null, invalidSig)
     }
+
+    @Test
+    fun `vehicle plate normalization and validation handles spacing and casing consistently`() {
+        assertEquals("DK1234AB", SmartParkCrypto.normalizePlate("  dk   1234 ab "))
+        assertEquals("DK 1234 AB", SmartParkCrypto.formatPlateDisplay("  dk   1234 ab "))
+        assertTrue(SmartParkCrypto.isValidPlateFormat("L 4509 XQ"))
+        assertTrue(SmartParkCrypto.isValidPlateFormat("B1A"))
+        assertFalse(SmartParkCrypto.isValidPlateFormat("ABC"))
+        assertFalse(SmartParkCrypto.isValidPlateFormat("1234"))
+        assertFalse(SmartParkCrypto.isValidPlateFormat("  "))
+    }
+
+    @Test
+    fun `topup payment method and verification status parse API values safely`() {
+        assertEquals(
+            com.example.domain.model.TopUpPaymentMethod.TRANSFER_BANK,
+            com.example.domain.model.TopUpPaymentMethod.fromApiValue("TRANSFER"),
+        )
+        assertEquals(
+            com.example.domain.model.TopUpPaymentMethod.BAYAR_COUNTER,
+            com.example.domain.model.TopUpPaymentMethod.fromApiValue("COUNTER"),
+        )
+        assertEquals(
+            com.example.domain.model.TopUpRequestStatus.MENUNGGU_VERIFIKASI,
+            com.example.domain.model.TopUpRequestStatus.fromApiValue("MENUNGGU_VERIFIKASI"),
+        )
+        assertEquals(
+            com.example.domain.model.TopUpRequestStatus.DISETUJUI,
+            com.example.domain.model.TopUpRequestStatus.fromApiValue("DISETUJUI"),
+        )
+        assertEquals(
+            com.example.domain.model.TopUpRequestStatus.DITOLAK,
+            com.example.domain.model.TopUpRequestStatus.fromApiValue("DITOLAK"),
+        )
+    }
 }

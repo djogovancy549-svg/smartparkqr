@@ -86,8 +86,9 @@ fun MyQrScreen(
         ) {
             if (member == null) {
                 Text(
-                    text = "Belum ada kartu QR terdaftar",
+                    text = "Belum ada kartu QR untuk plat ${uiState.loggedInPlate.ifBlank { "-" }}",
                     style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
                 )
                 Button(onClick = onOpenTopUp) {
                     Text("Daftar & Isi Saldo Sekarang")

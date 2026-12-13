@@ -4,6 +4,7 @@ import com.example.data.crypto.SmartParkCrypto
 import com.example.data.local.GateTapLogEntity
 import com.example.data.local.ParkingMemberEntity
 import com.example.data.local.SmartParkDao
+import com.example.data.local.TopUpRequestEntity
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.local.UserSessionPrefs
 import com.example.data.remote.AppsScriptConfig
@@ -16,6 +17,10 @@ import com.example.domain.model.ParkingMember
 import com.example.domain.model.ParkingSection
 import com.example.domain.model.PassStatus
 import com.example.domain.model.SectionSummary
+import com.example.domain.model.ServerSyncState
+import com.example.domain.model.TopUpPaymentMethod
+import com.example.domain.model.TopUpRequestRecord
+import com.example.domain.model.TopUpRequestStatus
 import com.example.domain.model.VehicleCategory
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -23,6 +28,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlin.random.Random
@@ -36,6 +44,9 @@ class SmartParkRepository(
     private val dashboardAdapter by lazy { moshi.adapter(AppsScriptDashboardResponse::class.java) }
     private val topUpAdapter by lazy { moshi.adapter(UserTopUpResponse::class.java) }
 
+    private val _serverSyncState = MutableStateFlow(ServerSyncState.UNKNOWN)
+    val serverSyncStateFlow: StateFlow<ServerSyncState> = _serverSyncState.asStateFlow()
+
     val prefsFlow: Flow<UserSessionPrefs> = prefsRepo.prefsFlow
 
     val allMembersFlow: Flow<List<ParkingMember>> =
@@ -43,6 +54,9 @@ class SmartParkRepository(
 
     val tapLogsFlow: Flow<List<GateTapLog>> =
         dao.observeTapLogs().map { list -> list.map { it.toDomain() } }
+
+    val topUpRequestsFlow: Flow<List<TopUpRequestRecord>> =
+        dao.observeTopUpRequests().map { list -> list.map { it.toDomain() } }
 
     val sectionSummariesFlow: Flow<List<SectionSummary>> = allMembersFlow.map { members ->
         ParkingSection.entries.map { sec ->
@@ -60,14 +74,6 @@ class SmartParkRepository(
     suspend fun ensureInitialized() {
         if (dao.countMembers() == 0) {
             seedUserPassAndHistory()
-        }
-        val prefs = prefsRepo.prefsFlow.first()
-        if (prefs.registeredMemberId.isBlank()) {
-            val all = dao.getAllMembersOnce()
-            val firstActive = all.firstOrNull { it.statusApi == PassStatus.AKTIF.apiValue }
-            if (firstActive != null) {
-                prefsRepo.setRegisteredMemberId(firstActive.id)
-            }
         }
     }
 
@@ -270,8 +276,127 @@ class SmartParkRepository(
                 statusMessage = "Masuk Arsip Sementara (>30 hari tanpa transaksi) • Perlu aktivasi ulang di Kantor Pusat",
                 timestampMillis = now - (4 * dayMs),
             ),
+            GateTapLogEntity(
+                transactionId = "PRK-S2-20261208093000-3581",
+                sectionNumber = 2,
+                platNomor = "L 4509 XQ",
+                nama = "Andi Wijaya",
+                selectedCategoryApi = VehicleCategory.MPV_WAGON.apiValue,
+                tariffDeducted = 5_000,
+                balanceBefore = 90_000,
+                balanceAfter = 85_000,
+                isSuccess = true,
+                statusMessage = "Scan Petugas Gate Section_2 • Tarif MPV/Wagon Rp 5.000",
+                timestampMillis = now - (1 * dayMs),
+            ),
+            GateTapLogEntity(
+                transactionId = "PRK-S2-20261208093000-3581",
+                sectionNumber = 2,
+                platNomor = "L 4509 XQ",
+                nama = "Andi Wijaya",
+                selectedCategoryApi = VehicleCategory.MPV_WAGON.apiValue,
+                tariffDeducted = 0,
+                balanceBefore = 0,
+                balanceAfter = 100_000,
+                isSuccess = true,
+                statusMessage = "Top-Up Saldo Baru +Rp 100.000 (Terdaftar di Section_2)",
+                timestampMillis = now - (8 * dayMs),
+            ),
+            GateTapLogEntity(
+                transactionId = "PRK-S3-20261205164500-5190",
+                sectionNumber = 3,
+                platNomor = "N 7723 UV",
+                nama = "Hendra Gunawan",
+                selectedCategoryApi = VehicleCategory.TRUCK_BUS.apiValue,
+                tariffDeducted = 5_500,
+                balanceBefore = 104_500,
+                balanceAfter = 99_000,
+                isSuccess = true,
+                statusMessage = "Scan Petugas Gate Section_3 • Tarif Niaga Rp 5.500",
+                timestampMillis = now - (3 * dayMs),
+            ),
+            GateTapLogEntity(
+                transactionId = "PRK-S4-20261201101500-6420",
+                sectionNumber = 4,
+                platNomor = "AB 5512 CD",
+                nama = "Dewi Lestari",
+                selectedCategoryApi = VehicleCategory.MPV_WAGON.apiValue,
+                tariffDeducted = 5_000,
+                balanceBefore = 45_000,
+                balanceAfter = 40_000,
+                isSuccess = true,
+                statusMessage = "Scan Petugas Gate Section_4 • Tarif MPV/Wagon Rp 5.000",
+                timestampMillis = now - (6 * dayMs),
+            ),
+            GateTapLogEntity(
+                transactionId = "PRK-S5-20261211190000-7804",
+                sectionNumber = 5,
+                platNomor = "F 9091 GH",
+                nama = "Rizky Pratama",
+                selectedCategoryApi = VehicleCategory.MPV_WAGON.apiValue,
+                tariffDeducted = 5_000,
+                balanceBefore = 100_000,
+                balanceAfter = 95_000,
+                isSuccess = true,
+                statusMessage = "Scan Petugas Gate Section_5 • Tarif MPV/Wagon Rp 5.000",
+                timestampMillis = now - (5 * hourMs),
+            ),
         )
         initialLogs.forEach { dao.insertTapLog(it) }
+    }
+
+    /**
+     * Masuk / Login user menggunakan Plat Nomor Kendaraan.
+     * Menarik semua data transaksi & arsip yang cocok dengan plat nomor tersebut dari server Apps Script maupun cache lokal.
+     */
+    suspend fun loginWithVehiclePlate(rawPlate: String): Result<ParkingMember?> {
+        if (!SmartParkCrypto.isValidPlateFormat(rawPlate)) {
+            return Result.failure(
+                IllegalArgumentException("Masukkan plat nomor kendaraan yang valid (contoh: B 1234 ABC atau DK 1234 AB).")
+            )
+        }
+        val formattedPlate = SmartParkCrypto.formatPlateDisplay(rawPlate)
+        val normalizedPlate = SmartParkCrypto.normalizePlate(rawPlate)
+
+        if (dao.countMembers() == 0) {
+            seedUserPassAndHistory()
+        }
+
+        val prefs = prefsRepo.prefsFlow.first()
+        val url = AppsScriptConfig.DEPLOYED_WEB_APP_URL.ifBlank { prefs.appsScriptWebAppUrl }
+        if (url.isNotBlank()) {
+            when (val fetchResult = tryFetchDashboardJsonStatus(url = url, memberId = null, platNomor = formattedPlate)) {
+                is DashboardFetchOutcome.Success -> {
+                    _serverSyncState.value = ServerSyncState.SYNCED
+                    upsertAllMatchingPlateFromServer(
+                        dashboard = fetchResult.response,
+                        normalizedPlate = normalizedPlate,
+                        secretKey = prefs.secretKey,
+                    )
+                }
+                DashboardFetchOutcome.HtmlPortalOnly -> {
+                    _serverSyncState.value = ServerSyncState.PORTAL_ONLY_NO_API
+                }
+                DashboardFetchOutcome.Failed -> {
+                    _serverSyncState.value = ServerSyncState.OFFLINE_OR_ERROR
+                }
+            }
+        }
+
+        val matchingLocal = dao.getMembersByPlateOnce(normalizedPlate)
+        val primary = matchingLocal.firstOrNull { it.statusApi == PassStatus.AKTIF.apiValue }
+            ?: matchingLocal.firstOrNull { it.statusApi == PassStatus.NONAKTIF_ARSIP.apiValue }
+            ?: matchingLocal.firstOrNull()
+
+        prefsRepo.setLoggedInVehicle(
+            plate = formattedPlate,
+            memberId = primary?.id ?: "",
+        )
+        return Result.success(primary?.toDomain())
+    }
+
+    suspend fun logoutVehiclePlate() {
+        prefsRepo.clearPlateSession()
     }
 
     /**
@@ -289,7 +414,7 @@ class SmartParkRepository(
         val prefs = prefsRepo.prefsFlow.first()
         val url = AppsScriptConfig.DEPLOYED_WEB_APP_URL.ifBlank { prefs.appsScriptWebAppUrl }
         if (url.isNotBlank()) {
-            val serverDashboard = tryFetchDashboardJson(url, cleanId)
+            val serverDashboard = tryFetchDashboardJson(url = url, memberId = cleanId, platNomor = prefs.loggedInPlate.ifBlank { null })
             if (serverDashboard != null && serverDashboard.status.equals("success", ignoreCase = true)) {
                 val activeDto = serverDashboard.transaksi.orEmpty().firstOrNull {
                     it.id.equals(cleanId, ignoreCase = true)
@@ -304,7 +429,9 @@ class SmartParkRepository(
                     overrideQrToken = parsed?.takeIf { it.hasValidSignatureFormat }?.rawToken,
                 )
                 if (synced != null) {
-                    prefsRepo.setRegisteredMemberId(synced.id)
+                    val syncedPlate = synced.platNomor.takeIf { it != "-" && it.isNotBlank() }
+                        ?: prefs.loggedInPlate.ifBlank { synced.platNomor }
+                    prefsRepo.setLoggedInVehicle(syncedPlate, synced.id)
                     return Result.success(synced.toDomain())
                 }
             }
@@ -318,16 +445,16 @@ class SmartParkRepository(
             } else {
                 existing
             }
-            prefsRepo.setRegisteredMemberId(updated.id)
+            prefsRepo.setLoggedInVehicle(updated.platNomor, updated.id)
             return Result.success(updated.toDomain())
         }
 
-        // 3. Import fresh Admin-generated QR Token / ID directly into its auto-detected Section
+        // 3. Import fresh Admin-generated QR Token / ID directly into its auto-detected Section bound to logged-in plate
         if (parsed != null) {
             val currentMember = dao.getMemberById(prefs.registeredMemberId)
             val now = System.currentTimeMillis()
             val ownerName = prefs.profileName.ifBlank { currentMember?.nama ?: "Pemilik QR" }
-            val ownerPlate = currentMember?.platNomor ?: "PLAT TERDAFTAR"
+            val ownerPlate = prefs.loggedInPlate.ifBlank { currentMember?.platNomor ?: "PLAT TERDAFTAR" }
             val ownerEmail = prefs.profileEmail.ifBlank { currentMember?.email ?: "-" }
             val ownerAddress = currentMember?.alamat ?: "Terdaftar via Voucher QR Admin"
             val category = currentMember?.let { VehicleCategory.fromApiValue(it.kategoriApi) }
@@ -360,7 +487,7 @@ class SmartParkRepository(
                 qrToken = qrToStore,
             )
             dao.upsertMember(importedEntity)
-            prefsRepo.setRegisteredMemberId(importedEntity.id)
+            prefsRepo.setLoggedInVehicle(importedEntity.platNomor, importedEntity.id)
             dao.insertTapLog(
                 GateTapLogEntity(
                     transactionId = importedEntity.id,
@@ -412,7 +539,7 @@ class SmartParkRepository(
         val prefs = prefsRepo.prefsFlow.first()
         val currentMember = dao.getMemberById(prefs.registeredMemberId)
         if (currentMember != null) {
-            val cleanPlat = platNomor.trim().uppercase().ifBlank { currentMember.platNomor }
+            val cleanPlat = SmartParkCrypto.formatPlateDisplay(platNomor).ifBlank { currentMember.platNomor }
             val cleanName = name.trim().ifBlank { currentMember.nama }
             val cleanEmail = email.trim().lowercase().ifBlank { currentMember.email }
             val newQr = SmartParkCrypto.generateSecureQrToken(
@@ -430,22 +557,30 @@ class SmartParkRepository(
                     qrToken = newQr,
                 )
             )
+            prefsRepo.setLoggedInVehicle(cleanPlat, currentMember.id)
+        } else if (platNomor.isNotBlank()) {
+            prefsRepo.setLoggedInVehicle(platNomor, "")
         }
     }
 
     /**
-     * Sinkronisasi saldo & status akun user dengan Web App Google Apps Script
-     * menggunakan URL deployment internal yang dikonfigurasi di AppsScriptConfig.
+     * Sinkronisasi saldo & semua riwayat transaksi berdasarkan Plat Nomor Kendaraan yang sedang masuk.
      */
     suspend fun syncUserBalanceFromServer(): Result<String> {
         val prefs = prefsRepo.prefsFlow.first()
         val url = AppsScriptConfig.DEPLOYED_WEB_APP_URL.ifBlank { prefs.appsScriptWebAppUrl }
+        val activePlate = prefs.loggedInPlate
+        val normalizedPlate = SmartParkCrypto.normalizePlate(activePlate)
         val memberId = prefs.registeredMemberId
 
-        // Always update 30-day local expiry check first
-        val localMember = dao.getMemberById(memberId)
-        if (localMember != null) {
-            val now = System.currentTimeMillis()
+        // Always update 30-day local expiry check for all records matching this vehicle plate
+        val now = System.currentTimeMillis()
+        val matchingLocal = if (normalizedPlate.isNotBlank()) {
+            dao.getMembersByPlateOnce(normalizedPlate)
+        } else {
+            listOfNotNull(dao.getMemberById(memberId))
+        }
+        matchingLocal.forEach { localMember ->
             val idleDays = ((now - localMember.terakhirAktifMillis) / 86_400_000L).toInt()
             if (idleDays >= ParkingSection.INACTIVE_DAYS_LIMIT &&
                 localMember.statusApi != PassStatus.NONAKTIF_ARSIP.apiValue
@@ -455,66 +590,179 @@ class SmartParkRepository(
         }
 
         if (url.isBlank()) {
-            return Result.success("Status saldo & masa aktif 30 hari diperiksa (Mode Lokal).")
+            _serverSyncState.value = ServerSyncState.OFFLINE_OR_ERROR
+            return Result.success("Data plat $activePlate & masa aktif 30 hari diperiksa (Mode Lokal).")
         }
 
         return try {
             val rawResponse = apiService.fetchUserDashboardRaw(
                 url = url,
-                transactionId = memberId,
+                transactionId = memberId.ifBlank { null },
+                platNomor = activePlate.ifBlank { null },
                 adminPin = AppsScriptConfig.DEFAULT_PIN,
             )
             val bodyString = rawResponse.body()?.string()?.trim().orEmpty()
             if (!rawResponse.isSuccessful) {
-                return Result.success("Server HTTP ${rawResponse.code()} • Menampilkan data kartu lokal Anda.")
+                _serverSyncState.value = ServerSyncState.OFFLINE_OR_ERROR
+                return Result.success("Server HTTP ${rawResponse.code()} • Data Admin belum tersinkron.")
             }
             if (!bodyString.startsWith("{")) {
-                // The user's GAS doGet(e) currently renders the HTML portal login page (Index.html).
-                return Result.success("Terhubung ke deployment Apps Script (Mode Portal). Status saldo & QR lokal diperbarui.")
+                _serverSyncState.value = ServerSyncState.PORTAL_ONLY_NO_API
+                return Result.success("Web App Admin aktif sebagai Portal HTML (doGet/doPost JSON belum aktif di Apps Script).")
             }
 
             val parsed = dashboardAdapter.fromJson(bodyString)
-                ?: return Result.success("Data saldo lokal diperiksa.")
+            if (parsed == null) {
+                _serverSyncState.value = ServerSyncState.OFFLINE_OR_ERROR
+                return Result.success("Data lokal plat $activePlate diperiksa.")
+            }
             if (!parsed.status.equals("success", ignoreCase = true)) {
+                _serverSyncState.value = ServerSyncState.OFFLINE_OR_ERROR
                 return Result.failure(IllegalStateException(parsed.message ?: "Gagal memuat data server."))
             }
 
-            val activeDto = parsed.transaksi.orEmpty().firstOrNull {
-                it.id.equals(memberId, ignoreCase = true)
-            }
-            val archiveDto = parsed.arsip.orEmpty().firstOrNull {
-                it.id.equals(memberId, ignoreCase = true)
-            }
-
-            val synced = upsertSingleUserFromServerDtos(
-                activeDto = activeDto,
-                archiveDto = archiveDto,
+            _serverSyncState.value = ServerSyncState.SYNCED
+            val syncedList = upsertAllMatchingPlateFromServer(
+                dashboard = parsed,
+                normalizedPlate = normalizedPlate,
                 secretKey = prefs.secretKey,
             )
-            if (synced != null) {
-                Result.success("Saldo & QR server berhasil disinkronkan (${synced.sectionNumber.let { "Section_$it" }}).")
+            val primary = syncedList.firstOrNull { it.statusApi == PassStatus.AKTIF.apiValue }
+                ?: syncedList.firstOrNull()
+
+            if (primary != null) {
+                prefsRepo.setLoggedInVehicle(activePlate.ifBlank { primary.platNomor }, primary.id)
+                Result.success("Data plat $activePlate tersinkron dengan Admin (${primary.sectionNumber.let { "Section_$it" }}).")
             } else {
-                Result.success("Tersambung ke server. Gunakan Baca / Impor QR untuk menautkan ID baru.")
+                Result.success("Terhubung ke Admin. Belum ada transaksi plat $activePlate di Google Sheet.")
             }
         } catch (_: Exception) {
-            Result.success("Status saldo & masa aktif 30 hari diperiksa (Offline Fallback).")
+            _serverSyncState.value = ServerSyncState.OFFLINE_OR_ERROR
+            Result.success("Tidak dapat menjangkau server Admin • Menampilkan data lokal plat $activePlate.")
         }
     }
 
-    private suspend fun tryFetchDashboardJson(url: String, memberId: String): AppsScriptDashboardResponse? {
+    private sealed interface DashboardFetchOutcome {
+        data class Success(val response: AppsScriptDashboardResponse) : DashboardFetchOutcome
+        data object HtmlPortalOnly : DashboardFetchOutcome
+        data object Failed : DashboardFetchOutcome
+    }
+
+    private suspend fun tryFetchDashboardJsonStatus(
+        url: String,
+        memberId: String?,
+        platNomor: String?,
+    ): DashboardFetchOutcome {
         return try {
             val rawResponse = apiService.fetchUserDashboardRaw(
                 url = url,
-                transactionId = memberId,
+                transactionId = memberId?.ifBlank { null },
+                platNomor = platNomor?.ifBlank { null },
                 adminPin = AppsScriptConfig.DEFAULT_PIN,
             )
-            if (!rawResponse.isSuccessful) return null
+            if (!rawResponse.isSuccessful) return DashboardFetchOutcome.Failed
             val bodyString = rawResponse.body()?.string()?.trim().orEmpty()
-            if (!bodyString.startsWith("{")) return null
-            dashboardAdapter.fromJson(bodyString)
+            if (!bodyString.startsWith("{")) return DashboardFetchOutcome.HtmlPortalOnly
+            val parsed = dashboardAdapter.fromJson(bodyString) ?: return DashboardFetchOutcome.Failed
+            if (!parsed.status.equals("success", ignoreCase = true)) return DashboardFetchOutcome.Failed
+            DashboardFetchOutcome.Success(parsed)
         } catch (_: Exception) {
-            null
+            DashboardFetchOutcome.Failed
         }
+    }
+
+    private suspend fun tryFetchDashboardJson(
+        url: String,
+        memberId: String?,
+        platNomor: String?,
+    ): AppsScriptDashboardResponse? {
+        return (tryFetchDashboardJsonStatus(url, memberId, platNomor) as? DashboardFetchOutcome.Success)?.response
+    }
+
+    private suspend fun upsertAllMatchingPlateFromServer(
+        dashboard: AppsScriptDashboardResponse,
+        normalizedPlate: String,
+        secretKey: String,
+    ): List<ParkingMemberEntity> {
+        if (normalizedPlate.isBlank()) return emptyList()
+        val results = mutableListOf<ParkingMemberEntity>()
+
+        dashboard.transaksi.orEmpty()
+            .filter { SmartParkCrypto.normalizePlate(it.plat) == normalizedPlate }
+            .forEach { dto ->
+                upsertSingleUserFromServerDtos(
+                    activeDto = dto,
+                    archiveDto = null,
+                    secretKey = secretKey,
+                )?.let { results.add(it) }
+            }
+
+        dashboard.arsip.orEmpty()
+            .filter { SmartParkCrypto.normalizePlate(it.plat) == normalizedPlate }
+            .forEach { archDto ->
+                upsertSingleUserFromServerDtos(
+                    activeDto = null,
+                    archiveDto = archDto,
+                    secretKey = secretKey,
+                )?.let { results.add(it) }
+            }
+
+        val now = System.currentTimeMillis()
+        dashboard.permohonanTopUp.orEmpty()
+            .filter { SmartParkCrypto.normalizePlate(it.plat) == normalizedPlate && it.requestId.isNotBlank() }
+            .forEach { reqDto ->
+                val existingReq = dao.getTopUpRequestById(reqDto.requestId)
+                val newStatus = TopUpRequestStatus.fromApiValue(reqDto.status)
+                val entity = TopUpRequestEntity(
+                    requestId = reqDto.requestId,
+                    platNomor = SmartParkCrypto.formatPlateDisplay(reqDto.plat),
+                    nama = reqDto.nama,
+                    email = reqDto.email,
+                    alamat = reqDto.alamat,
+                    kategoriApi = reqDto.kategori,
+                    nominalTopup = reqDto.nominalTopup,
+                    paymentMethodApi = reqDto.metodePembayaran,
+                    bankTujuan = reqDto.bankTujuan,
+                    buktiTransferUri = reqDto.buktiUrl.ifBlank { existingReq?.buktiTransferUri ?: "" },
+                    catatanUser = reqDto.catatanUser,
+                    statusApi = newStatus.apiValue,
+                    catatanAdmin = reqDto.catatanAdmin,
+                    createdAtMillis = existingReq?.createdAtMillis ?: now,
+                    verifiedAtMillis = if (newStatus != TopUpRequestStatus.MENUNGGU_VERIFIKASI) {
+                        existingReq?.verifiedAtMillis ?: now
+                    } else {
+                        null
+                    },
+                )
+                dao.upsertTopUpRequest(entity)
+                if (existingReq != null && existingReq.statusApi != newStatus.apiValue) {
+                    val statusMsg = when (newStatus) {
+                        TopUpRequestStatus.DISETUJUI ->
+                            "Top-Up ${entity.requestId} (+Rp ${entity.nominalTopup}) diverifikasi & disetujui Admin"
+                        TopUpRequestStatus.DITOLAK ->
+                            "Permohonan ${entity.requestId} ditolak Admin: ${entity.catatanAdmin.ifBlank { "Periksa bukti bayar" }}"
+                        TopUpRequestStatus.MENUNGGU_VERIFIKASI ->
+                            "Permohonan ${entity.requestId} menunggu verifikasi Admin"
+                    }
+                    dao.insertTapLog(
+                        GateTapLogEntity(
+                            transactionId = entity.requestId,
+                            sectionNumber = 1,
+                            platNomor = entity.platNomor,
+                            nama = entity.nama,
+                            selectedCategoryApi = entity.kategoriApi,
+                            tariffDeducted = 0,
+                            balanceBefore = 0,
+                            balanceAfter = if (newStatus == TopUpRequestStatus.DISETUJUI) entity.nominalTopup else 0,
+                            isSuccess = newStatus == TopUpRequestStatus.DISETUJUI,
+                            statusMessage = statusMsg,
+                            timestampMillis = now,
+                        )
+                    )
+                }
+            }
+
+        return results
     }
 
     private suspend fun upsertSingleUserFromServerDtos(
@@ -527,6 +775,7 @@ class SmartParkRepository(
         val dayMs = 86_400_000L
 
         if (activeDto != null) {
+            val existingBeforeSync = dao.getMemberById(activeDto.id)
             val sec = ParkingSection.fromSheetName(activeDto.section)
             val lastActive = now - ((ParkingSection.INACTIVE_DAYS_LIMIT - activeDto.sisaHariAktif).coerceAtLeast(0) * dayMs)
             val qrToken = activeDto.qrPayload.ifBlank {
@@ -549,11 +798,29 @@ class SmartParkRepository(
                 rolloverLama = activeDto.rolloverLama,
                 saldoAktif = activeDto.totalSaldoAktif,
                 statusApi = activeDto.status,
-                waktuDaftarMillis = now,
+                waktuDaftarMillis = existingBeforeSync?.waktuDaftarMillis ?: now,
                 terakhirAktifMillis = lastActive,
                 qrToken = qrToken,
             )
             dao.upsertMember(entity)
+            if (existingBeforeSync != null && existingBeforeSync.saldoAktif > entity.saldoAktif && entity.statusApi == PassStatus.AKTIF.apiValue) {
+                val deducted = existingBeforeSync.saldoAktif - entity.saldoAktif
+                dao.insertTapLog(
+                    GateTapLogEntity(
+                        transactionId = entity.id,
+                        sectionNumber = sec.number,
+                        platNomor = entity.platNomor,
+                        nama = entity.nama,
+                        selectedCategoryApi = entity.kategoriApi,
+                        tariffDeducted = deducted,
+                        balanceBefore = existingBeforeSync.saldoAktif,
+                        balanceAfter = entity.saldoAktif,
+                        isSuccess = true,
+                        statusMessage = "Pemotongan saldo tersinkron dari Gerbang Admin (${sec.sheetName})",
+                        timestampMillis = now,
+                    )
+                )
+            }
             return entity
         }
 
@@ -587,23 +854,37 @@ class SmartParkRepository(
     }
 
     /**
-     * Top-Up / Registrasi Baru (Rp 20.000 - Rp 100.000) dengan Rollover Saldo & Auto-Section
+     * Mengajukan Permohonan Top-Up (Rp 20.000 - Rp 100.000).
+     * Saldo TIDAK langsung bertambah sebelum pembayaran (Transfer + Bukti atau Tunai Counter)
+     * diverifikasi dan disetujui oleh Admin.
      */
-    suspend fun buatTransaksiTopUp(
+    suspend fun ajukanPermohonanTopUp(
         nama: String,
         platNomor: String,
         email: String,
         alamat: String,
         kategori: VehicleCategory,
         nominalTopup: Int,
-        preferredSection: ParkingSection? = null,
-    ): Result<ParkingMember> {
+        metodePembayaran: TopUpPaymentMethod,
+        bankTujuan: String,
+        buktiPreviewUri: String,
+        buktiBase64: String,
+        catatanUser: String,
+    ): Result<TopUpRequestRecord> {
         if (nominalTopup < 20_000 || nominalTopup > 100_000) {
             return Result.failure(IllegalArgumentException("Nominal top-up harus antara Rp 20.000 hingga Rp 100.000."))
         }
-        val cleanPlat = platNomor.trim().uppercase()
+        val cleanPlat = SmartParkCrypto.formatPlateDisplay(platNomor)
         if (nama.isBlank() || cleanPlat.isBlank() || email.isBlank()) {
             return Result.failure(IllegalArgumentException("Nama, Plat Nomor, dan Email wajib diisi."))
+        }
+        if (metodePembayaran == TopUpPaymentMethod.TRANSFER_BANK) {
+            if (bankTujuan.isBlank()) {
+                return Result.failure(IllegalArgumentException("Pilih rekening tujuan transfer terlebih dahulu."))
+            }
+            if (buktiBase64.isBlank()) {
+                return Result.failure(IllegalArgumentException("Wajib melampirkan foto bukti transfer sebelum mengirim permohonan."))
+            }
         }
 
         val archived = dao.getArchivedByPlate(cleanPlat)
@@ -613,131 +894,126 @@ class SmartParkRepository(
             )
         }
 
+        val cleanAlamat = alamat.trim().ifBlank { "Terdaftar via SmartPark User" }
+        val cleanNote = catatanUser.trim()
         val prefs = prefsRepo.prefsFlow.first()
         val deployUrl = AppsScriptConfig.DEPLOYED_WEB_APP_URL.ifBlank { prefs.appsScriptWebAppUrl }
+
         if (deployUrl.isNotBlank()) {
             try {
                 val rawRemote = apiService.submitUserTopUpRaw(
                     url = deployUrl,
                     body = UserTopUpRequest(
+                        action = "ajukanTopUpParkir",
                         kategori = kategori.apiValue,
                         nominalTopup = nominalTopup,
                         nama = nama.trim(),
                         plat = cleanPlat,
                         email = email.trim().lowercase(),
-                        alamat = alamat.trim().ifBlank { "Terdaftar via SmartPark User" },
+                        alamat = cleanAlamat,
+                        metodePembayaran = metodePembayaran.apiValue,
+                        bankTujuan = if (metodePembayaran == TopUpPaymentMethod.TRANSFER_BANK) bankTujuan else "Loket Counter Kantor Pusat",
+                        buktiBase64 = if (metodePembayaran == TopUpPaymentMethod.TRANSFER_BANK) buktiBase64 else "",
+                        catatanUser = cleanNote,
                     ),
                 )
                 val bodyStr = rawRemote.body()?.string()?.trim().orEmpty()
                 if (rawRemote.isSuccessful && bodyStr.startsWith("{")) {
                     val remote = topUpAdapter.fromJson(bodyStr)
                     if (remote != null && remote.status.equals("success", ignoreCase = true) && remote.data != null) {
+                        _serverSyncState.value = ServerSyncState.SYNCED
                         val dto = remote.data
-                        val sec = ParkingSection.fromSheetName(dto.section)
                         val now = System.currentTimeMillis()
-                        val entity = ParkingMemberEntity(
-                            id = dto.id,
-                            sectionNumber = sec.number,
-                            nama = dto.nama,
-                            platNomor = dto.plat,
-                            email = email.trim().lowercase(),
-                            alamat = alamat.trim(),
-                            kategoriApi = dto.kategori,
-                            topupBaru = dto.topupBaru,
-                            rolloverLama = dto.rolloverLama,
-                            saldoAktif = dto.totalSaldoAktif,
-                            statusApi = PassStatus.AKTIF.apiValue,
-                            waktuDaftarMillis = now,
-                            terakhirAktifMillis = now,
-                            qrToken = dto.qrPayload,
+                        val reqEntity = TopUpRequestEntity(
+                            requestId = dto.requestId,
+                            platNomor = SmartParkCrypto.formatPlateDisplay(dto.plat.ifBlank { cleanPlat }),
+                            nama = dto.nama.ifBlank { nama.trim() },
+                            email = dto.email.ifBlank { email.trim().lowercase() },
+                            alamat = cleanAlamat,
+                            kategoriApi = dto.kategori.ifBlank { kategori.apiValue },
+                            nominalTopup = if (dto.nominalTopup > 0) dto.nominalTopup else nominalTopup,
+                            paymentMethodApi = dto.metodePembayaran.ifBlank { metodePembayaran.apiValue },
+                            bankTujuan = dto.bankTujuan.ifBlank { bankTujuan },
+                            buktiTransferUri = buktiPreviewUri.ifBlank { dto.buktiUrl },
+                            catatanUser = cleanNote,
+                            statusApi = TopUpRequestStatus.fromApiValue(dto.status).apiValue,
+                            catatanAdmin = dto.catatanAdmin,
+                            createdAtMillis = now,
+                            verifiedAtMillis = null,
                         )
-                        dao.upsertMember(entity)
-                        prefsRepo.setRegisteredMemberId(entity.id)
+                        dao.upsertTopUpRequest(reqEntity)
                         dao.insertTapLog(
                             GateTapLogEntity(
-                                transactionId = entity.id,
-                                sectionNumber = sec.number,
-                                platNomor = entity.platNomor,
-                                nama = entity.nama,
-                                selectedCategoryApi = kategori.apiValue,
+                                transactionId = reqEntity.requestId,
+                                sectionNumber = 1,
+                                platNomor = reqEntity.platNomor,
+                                nama = reqEntity.nama,
+                                selectedCategoryApi = reqEntity.kategoriApi,
                                 tariffDeducted = 0,
-                                balanceBefore = dto.rolloverLama,
-                                balanceAfter = dto.totalSaldoAktif,
+                                balanceBefore = 0,
+                                balanceAfter = 0,
                                 isSuccess = true,
-                                statusMessage = "Top-Up +Rp $nominalTopup (Rollover +Rp ${dto.rolloverLama})",
+                                statusMessage = if (metodePembayaran == TopUpPaymentMethod.TRANSFER_BANK) {
+                                    "Permohonan Top-Up Rp $nominalTopup (Transfer + Bukti) terkirim • Menunggu verifikasi Admin"
+                                } else {
+                                    "Permohonan Top-Up Rp $nominalTopup (Bayar Counter) terkirim • Bayar di loket untuk verifikasi"
+                                },
                                 timestampMillis = now,
                             )
                         )
-                        return Result.success(entity.toDomain())
+                        return Result.success(reqEntity.toDomain())
+                    } else if (remote != null && !remote.status.equals("success", ignoreCase = true)) {
+                        _serverSyncState.value = ServerSyncState.SYNCED
+                        return Result.failure(
+                            IllegalStateException(remote.message ?: "Permohonan top-up ditolak oleh server Admin.")
+                        )
                     }
+                } else {
+                    _serverSyncState.value = ServerSyncState.PORTAL_ONLY_NO_API
                 }
             } catch (_: Exception) {
-                // Fall back to local persistence if offline or portal-only HTML endpoint
+                _serverSyncState.value = ServerSyncState.OFFLINE_OR_ERROR
             }
         }
 
-        val all = dao.getAllMembersOnce()
-        val targetSection = preferredSection ?: ParkingSection.entries.firstOrNull { sec ->
-            all.count { it.sectionNumber == sec.number && it.statusApi != PassStatus.NONAKTIF_ARSIP.apiValue } < ParkingSection.MAX_ROWS_PER_SECTION
-        } ?: return Result.failure(IllegalStateException("Semua 5 Section penuh (5.000/5.000)."))
-
-        val activeForPlate = dao.getActiveByPlate(cleanPlat)
-        var rolloverLama = 0
-        val rolledOverEntities = activeForPlate.map { old ->
-            rolloverLama += old.saldoAktif
-            old.copy(
-                saldoAktif = 0,
-                statusApi = PassStatus.DIGABUNG_ROLLOVER.apiValue,
-            )
-        }
-        if (rolledOverEntities.isNotEmpty()) {
-            dao.upsertMembers(rolledOverEntities)
-        }
-
-        val totalSaldoBaru = nominalTopup + rolloverLama
+        // Fallback antrean lokal MENUNGGU_VERIFIKASI (TIDAK menambah saldo aktif sama sekali)
         val now = System.currentTimeMillis()
         val stamp = SimpleDateFormat("yyyyMMddHHmmss", Locale.US).format(Date(now))
         val rand = Random.nextInt(1000, 9999)
-        val newId = "PRK-S${targetSection.number}-$stamp-$rand"
-        val qrToken = SmartParkCrypto.generateSecureQrToken(newId, kategori.apiValue, totalSaldoBaru, prefs.secretKey)
-
-        val newEntity = ParkingMemberEntity(
-            id = newId,
-            sectionNumber = targetSection.number,
-            nama = nama.trim(),
+        val requestId = "REQ-$stamp-$rand"
+        val reqEntity = TopUpRequestEntity(
+            requestId = requestId,
             platNomor = cleanPlat,
+            nama = nama.trim(),
             email = email.trim().lowercase(),
-            alamat = alamat.trim().ifBlank { "Terdaftar via SmartPark User" },
+            alamat = cleanAlamat,
             kategoriApi = kategori.apiValue,
-            topupBaru = nominalTopup,
-            rolloverLama = rolloverLama,
-            saldoAktif = totalSaldoBaru,
-            statusApi = PassStatus.AKTIF.apiValue,
-            waktuDaftarMillis = now,
-            terakhirAktifMillis = now,
-            qrToken = qrToken,
+            nominalTopup = nominalTopup,
+            paymentMethodApi = metodePembayaran.apiValue,
+            bankTujuan = if (metodePembayaran == TopUpPaymentMethod.TRANSFER_BANK) bankTujuan else "Loket Counter Kantor Pusat",
+            buktiTransferUri = buktiPreviewUri,
+            catatanUser = cleanNote,
+            statusApi = TopUpRequestStatus.MENUNGGU_VERIFIKASI.apiValue,
+            catatanAdmin = "",
+            createdAtMillis = now,
+            verifiedAtMillis = null,
         )
-        dao.upsertMember(newEntity)
-        prefsRepo.setRegisteredMemberId(newId)
+        dao.upsertTopUpRequest(reqEntity)
         dao.insertTapLog(
             GateTapLogEntity(
-                transactionId = newId,
-                sectionNumber = targetSection.number,
+                transactionId = requestId,
+                sectionNumber = 1,
                 platNomor = cleanPlat,
                 nama = nama.trim(),
                 selectedCategoryApi = kategori.apiValue,
                 tariffDeducted = 0,
-                balanceBefore = rolloverLama,
-                balanceAfter = totalSaldoBaru,
+                balanceBefore = 0,
+                balanceAfter = 0,
                 isSuccess = true,
-                statusMessage = if (rolloverLama > 0) {
-                    "Top-Up +Rp $nominalTopup & Rollover +Rp $rolloverLama (${targetSection.sheetName})"
-                } else {
-                    "Top-Up Saldo Baru +Rp $nominalTopup (${targetSection.sheetName})"
-                },
+                statusMessage = "Permohonan Top-Up Rp $nominalTopup dicatat (Menunggu Verifikasi Admin & Sinkronisasi)",
                 timestampMillis = now,
             )
         )
-        return Result.success(newEntity.toDomain())
+        return Result.success(reqEntity.toDomain())
     }
 }

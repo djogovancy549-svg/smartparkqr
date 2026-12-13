@@ -420,7 +420,9 @@ fun SmartParkDrawerSheetContent(
     val displayEmail = uiState.prefs.profileEmail.ifBlank {
         uiState.registeredMember?.email ?: "Belum diatur"
     }
-    val displayPlate = uiState.registeredMember?.platNomor ?: "-"
+    val displayPlate = uiState.loggedInPlate.ifBlank {
+        uiState.registeredMember?.platNomor ?: "-"
+    }
     val photoUri = uiState.prefs.profilePhotoUri
 
     ModalDrawerSheet(
@@ -591,11 +593,11 @@ fun SmartParkDrawerSheetContent(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Lihat Laman Pembuka Depan",
+                            text = "Ganti Plat Nomor Kendaraan",
                             style = MaterialTheme.typography.labelLarge,
                         )
                         Text(
-                            text = "6*IND.CV • CV Enam Bintan Indonesia",
+                            text = "Masuk dengan plat lain • 6*IND.CV",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

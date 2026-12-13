@@ -15,6 +15,7 @@ private val Context.smartParkDataStore: DataStore<Preferences> by preferencesDat
 )
 
 data class UserSessionPrefs(
+    val loggedInPlate: String = "",
     val registeredMemberId: String = "",
     val appsScriptWebAppUrl: String = "",
     val adminPin: String = "123456",
@@ -28,6 +29,7 @@ data class UserSessionPrefs(
 class UserPreferencesRepository(private val context: Context) {
 
     private object Keys {
+        val LOGGED_IN_PLATE = stringPreferencesKey("logged_in_plate")
         val REGISTERED_MEMBER_ID = stringPreferencesKey("registered_member_id")
         val APPS_SCRIPT_URL = stringPreferencesKey("apps_script_web_app_url")
         val ADMIN_PIN = stringPreferencesKey("admin_pin")
@@ -40,6 +42,7 @@ class UserPreferencesRepository(private val context: Context) {
 
     val prefsFlow: Flow<UserSessionPrefs> = context.smartParkDataStore.data.map { prefs ->
         UserSessionPrefs(
+            loggedInPlate = prefs[Keys.LOGGED_IN_PLATE] ?: "",
             registeredMemberId = prefs[Keys.REGISTERED_MEMBER_ID] ?: "",
             appsScriptWebAppUrl = prefs[Keys.APPS_SCRIPT_URL] ?: "",
             adminPin = prefs[Keys.ADMIN_PIN] ?: "123456",
@@ -51,9 +54,23 @@ class UserPreferencesRepository(private val context: Context) {
         )
     }
 
+    suspend fun setLoggedInVehicle(plate: String, memberId: String = "") {
+        context.smartParkDataStore.edit { prefs ->
+            prefs[Keys.LOGGED_IN_PLATE] = SmartParkCrypto.formatPlateDisplay(plate)
+            prefs[Keys.REGISTERED_MEMBER_ID] = memberId.trim().uppercase()
+        }
+    }
+
     suspend fun setRegisteredMemberId(memberId: String) {
         context.smartParkDataStore.edit { prefs ->
             prefs[Keys.REGISTERED_MEMBER_ID] = memberId.trim().uppercase()
+        }
+    }
+
+    suspend fun clearPlateSession() {
+        context.smartParkDataStore.edit { prefs ->
+            prefs[Keys.LOGGED_IN_PLATE] = ""
+            prefs[Keys.REGISTERED_MEMBER_ID] = ""
         }
     }
 

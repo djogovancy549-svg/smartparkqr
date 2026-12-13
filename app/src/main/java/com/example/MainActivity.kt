@@ -128,16 +128,24 @@ fun SmartParkRoot(viewModel: SmartParkViewModel) {
         label = "welcome_transition",
     ) { onFrontPage ->
         if (onFrontPage) {
-            val displayName = uiState.prefs.profileName.ifBlank { uiState.registeredMember?.nama }
             WelcomeIntroScreen(
-                activeSection = uiState.activeSection,
-                registeredMemberName = displayName,
-                onEnterApp = { showWelcomeIntro = false },
+                initialPlate = uiState.loggedInPlate,
+                isLoggingIn = uiState.isLoggingInByPlate,
+                loginError = uiState.plateLoginError,
+                onClearError = { viewModel.clearPlateLoginError() },
+                onLoginWithPlate = { enteredPlate ->
+                    viewModel.loginWithVehiclePlate(enteredPlate) {
+                        showWelcomeIntro = false
+                    }
+                },
             )
         } else {
             SmartParkAppShell(
                 viewModel = viewModel,
-                onOpenFrontIntro = { showWelcomeIntro = true },
+                onSwitchVehiclePlate = {
+                    viewModel.clearPlateLoginError()
+                    showWelcomeIntro = true
+                },
             )
         }
     }
@@ -147,7 +155,7 @@ fun SmartParkRoot(viewModel: SmartParkViewModel) {
 @Composable
 fun SmartParkAppShell(
     viewModel: SmartParkViewModel,
-    onOpenFrontIntro: () -> Unit,
+    onSwitchVehiclePlate: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
@@ -187,7 +195,7 @@ fun SmartParkAppShell(
             GrabMenuAction.BIND_ID -> showBindIdDialog = true
             GrabMenuAction.SYNC_BALANCE -> viewModel.syncUserBalance()
             GrabMenuAction.PROFILE -> navigateTo(SmartParkDestination.PROFILE)
-            GrabMenuAction.FRONT_INTRO -> onOpenFrontIntro()
+            GrabMenuAction.FRONT_INTRO -> onSwitchVehiclePlate()
         }
     }
 
@@ -220,7 +228,11 @@ fun SmartParkAppShell(
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                                 )
                                 Text(
-                                    text = "${uiState.activeSection.sheetName} • 6*IND.CV",
+                                    text = if (uiState.loggedInPlate.isNotBlank()) {
+                                        "${uiState.loggedInPlate} • ${uiState.activeSection.sheetName}"
+                                    } else {
+                                        "${uiState.activeSection.sheetName} • 6*IND.CV"
+                                    },
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -353,8 +365,10 @@ fun SmartParkAppShell(
                                 uiState = uiState,
                                 onShowFullQrScreen = { navigateTo(SmartParkDestination.MY_QR) },
                                 onOpenTopUp = { showTopUpSheet = true },
+                                onOpenReadQr = { showBindIdDialog = true },
                                 onOpenHistory = { navigateTo(SmartParkDestination.HISTORY) },
                                 onSyncServer = { viewModel.syncUserBalance() },
+                                onSwitchPlate = onSwitchVehiclePlate,
                                 onGrabMenuAction = handleGrabMenuAction,
                             )
                         }
@@ -405,17 +419,22 @@ fun SmartParkAppShell(
     if (showTopUpSheet) {
         TopUpBottomSheet(
             prefillMember = uiState.registeredMember,
+            prefillPlate = uiState.loggedInPlate,
             currentSection = uiState.activeSection,
             onDismiss = { showTopUpSheet = false },
-            onSubmitTopUp = { nama, plat, email, alamat, kategori, nominal, sec ->
-                viewModel.topUpOrRegisterMember(
+            onSubmitTopUpRequest = { nama, plat, email, alamat, kategori, nominal, metode, bank, uri, b64, note ->
+                viewModel.submitTopUpRequest(
                     nama = nama,
                     plat = plat,
                     email = email,
                     alamat = alamat,
                     kategori = kategori,
                     nominal = nominal,
-                    preferredSection = sec,
+                    metodePembayaran = metode,
+                    bankTujuan = bank,
+                    buktiPreviewUri = uri,
+                    buktiBase64 = b64,
+                    catatanUser = note,
                 )
             },
         )

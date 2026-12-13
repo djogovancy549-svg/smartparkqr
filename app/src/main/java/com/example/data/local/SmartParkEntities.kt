@@ -92,3 +92,42 @@ data class GateTapLogEntity(
         timestampMillis = timestampMillis,
     )
 }
+
+@Entity(tableName = "topup_requests")
+data class TopUpRequestEntity(
+    @PrimaryKey val requestId: String,
+    val platNomor: String,
+    val nama: String,
+    val email: String,
+    val alamat: String,
+    val kategoriApi: String,
+    val nominalTopup: Int,
+    val paymentMethodApi: String,
+    val bankTujuan: String,
+    val buktiTransferUri: String,
+    val catatanUser: String,
+    val statusApi: String,
+    val catatanAdmin: String,
+    val createdAtMillis: Long,
+    val verifiedAtMillis: Long? = null,
+) {
+    fun toDomain(): com.example.domain.model.TopUpRequestRecord =
+        com.example.domain.model.TopUpRequestRecord(
+            requestId = requestId,
+            platNomor = platNomor,
+            nama = nama,
+            email = email,
+            alamat = alamat,
+            kategori = VehicleCategory.fromApiValue(kategoriApi),
+            nominalTopup = nominalTopup,
+            paymentMethod = com.example.domain.model.TopUpPaymentMethod.fromApiValue(paymentMethodApi),
+            bankTujuan = bankTujuan,
+            buktiTransferUri = buktiTransferUri,
+            catatanUser = catatanUser,
+            status = com.example.domain.model.TopUpRequestStatus.fromApiValue(statusApi),
+            catatanAdmin = catatanAdmin,
+            createdAtMillis = createdAtMillis,
+            verifiedAtMillis = verifiedAtMillis,
+        )
+}
+

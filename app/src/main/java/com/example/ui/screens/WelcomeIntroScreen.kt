@@ -2,15 +2,19 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,35 +23,49 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.domain.model.ParkingSection
 import com.example.ui.theme.BrightCyan
+import com.example.ui.theme.CoralError
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.MidnightSlate
@@ -56,13 +74,33 @@ import com.example.ui.theme.RoyalIndigo
 private const val FRONT_GEOMETRIC_ASSET_URI =
     "file:///android_asset/welcome_geometric_bg.jpg"
 
+private val SAMPLE_VEHICLE_PLATES = listOf(
+    "DK 1234 AB",
+    "L 4509 XQ",
+    "N 7723 UV",
+    "AB 5512 CD",
+    "F 9091 GH",
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WelcomeIntroScreen(
-    activeSection: ParkingSection,
-    registeredMemberName: String?,
-    onEnterApp: () -> Unit,
+    initialPlate: String,
+    isLoggingIn: Boolean,
+    loginError: String?,
+    onClearError: () -> Unit,
+    onLoginWithPlate: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var plateInput by rememberSaveable { mutableStateOf(initialPlate) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(initialPlate) {
+        if (plateInput.isBlank() && initialPlate.isNotBlank()) {
+            plateInput = initialPlate
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -76,16 +114,16 @@ fun WelcomeIntroScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Refined gradient overlay so text & cards stay crisp and legible
+        // Refined gradient overlay so text & plate login card stay crisp and legible
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF0F172A).copy(alpha = 0.25f),
-                            Color(0xFF0F172A).copy(alpha = 0.72f),
-                            Color(0xFF0F172A).copy(alpha = 0.94f),
+                            Color(0xFF0F172A).copy(alpha = 0.28f),
+                            Color(0xFF0F172A).copy(alpha = 0.78f),
+                            Color(0xFF0F172A).copy(alpha = 0.96f),
                         ),
                     )
                 ),
@@ -95,7 +133,8 @@ fun WelcomeIntroScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
             contentAlignment = Alignment.Center,
         ) {
             Column(
@@ -103,7 +142,7 @@ fun WelcomeIntroScreen(
                     .fillMaxSize()
                     .widthIn(max = 600.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                    .padding(horizontal = 22.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 // Top Developer Signature Pill
@@ -153,56 +192,67 @@ fun WelcomeIntroScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // Center Hero Brand & Description
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(RoyalIndigo, BrightCyan),
-                                )
-                            ),
-                        contentAlignment = Alignment.Center,
+                // Center Brand & Developer Motto
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.QrCodeScanner,
-                            contentDescription = "Logo SmartPark QR",
-                            tint = Color.White,
-                            modifier = Modifier.size(38.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(RoyalIndigo, BrightCyan),
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.QrCode2,
+                                contentDescription = "Logo SmartPark QR",
+                                tint = Color.White,
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "SmartPark QR",
+                                style = MaterialTheme.typography.displaySmall.copy(
+                                    fontSize = 32.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                ),
+                                color = Color.White,
+                            )
+                            Text(
+                                text = "Kartu Parkir & Saldo Kendaraan",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = BrightCyan,
+                            )
+                        }
                     }
 
                     Text(
-                        text = "SmartPark QR",
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                        color = Color.White,
-                    )
-
-                    Text(
-                        text = "Sistem Gate Parkir Digital Terpadu 5-Section. Tampilkan QR Code aktif Anda untuk dipindai petugas gate atau impor voucher QR Admin dengan validasi keamanan HMAC-SHA256 dan pantau saldo Anda secara real-time.",
-                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp),
+                        text = "Masuk menggunakan plat nomor kendaraan Anda untuk membaca QR aktif, sisa saldo, masa aktif 30 hari, serta seluruh riwayat dan arsip transaksi kendaraan Anda.",
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
                         color = Color.White.copy(alpha = 0.9f),
                     )
 
                     // Company Motto & Developer Card
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = Color.White.copy(alpha = 0.12f),
+                            containerColor = Color.White.copy(alpha = 0.11f),
                         ),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                     ) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -229,76 +279,197 @@ fun WelcomeIntroScreen(
                                 )
                             }
                             Text(
-                                text = "Motto Pengembang: \"Solusi Parkir Cerdas, Cepat, Aman & Terintegrasi untuk Mobilitas Modern Indonesia.\"",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.85f),
+                                text = "\"Solusi Parkir Cerdas, Cepat, Aman & Terintegrasi untuk Mobilitas Modern Indonesia.\"",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                color = Color.White.copy(alpha = 0.82f),
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // Bottom Auto-Section Preview & Enter CTA
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = Color.White.copy(alpha = 0.1f),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, BrightCyan.copy(alpha = 0.4f)),
+                // Vehicle License Plate Login Card
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFF0B1324).copy(alpha = 0.92f),
+                    ),
+                    border = BorderStroke(1.dp, BrightCyan.copy(alpha = 0.45f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.DirectionsCar,
                                 contentDescription = null,
                                 tint = BrightCyan,
+                                modifier = Modifier.size(20.dp),
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Terdaftar Otomatis di ${activeSection.sheetName}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = BrightCyan,
+                            Text(
+                                text = "Masuk dengan Plat Nomor Mobil",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = plateInput,
+                            onValueChange = {
+                                plateInput = it.uppercase()
+                                if (loginError != null) onClearError()
+                            },
+                            label = { Text("Plat Nomor Kendaraan") },
+                            placeholder = { Text("Contoh: DK 1234 AB") },
+                            singleLine = true,
+                            isError = loginError != null,
+                            textStyle = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.2.sp,
+                                color = Color.White,
+                            ),
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Characters,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    keyboardController?.hide()
+                                    if (!isLoggingIn) onLoginWithPlate(plateInput)
+                                }
+                            ),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = BrightCyan,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                                focusedLabelColor = BrightCyan,
+                                unfocusedLabelColor = Color.White.copy(alpha = 0.72f),
+                                cursorColor = BrightCyan,
+                                errorBorderColor = CoralError,
+                                errorLabelColor = CoralError,
+                                focusedContainerColor = Color.White.copy(alpha = 0.06f),
+                                unfocusedContainerColor = Color.White.copy(alpha = 0.04f),
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_login_plate"),
+                        )
+
+                        if (loginError != null) {
+                            Surface(
+                                color = CoralError.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, CoralError.copy(alpha = 0.5f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFDA4AF),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = loginError,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                        color = Color(0xFFFECDD3),
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Pilih cepat plat kendaraan terdaftar:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.68f),
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SAMPLE_VEHICLE_PLATES.forEach { samplePlate ->
+                                    val isSelected = plateInput.trim().equals(samplePlate, ignoreCase = true)
+                                    Surface(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                plateInput = samplePlate
+                                                onClearError()
+                                            }
+                                            .testTag("sample_plate_${samplePlate.replace(" ", "_")}"),
+                                        color = if (isSelected) BrightCyan.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isSelected) BrightCyan else Color.White.copy(alpha = 0.2f),
+                                        ),
+                                    ) {
+                                        Text(
+                                            text = samplePlate,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMono,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = if (isSelected) BrightCyan else Color.White.copy(alpha = 0.88f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                keyboardController?.hide()
+                                onLoginWithPlate(plateInput)
+                            },
+                            enabled = !isLoggingIn,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("btn_login_with_plate"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BrightCyan,
+                                contentColor = MidnightSlate,
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 18.dp),
+                        ) {
+                            if (isLoggingIn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.5.dp,
+                                    color = MidnightSlate,
                                 )
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = if (!registeredMemberName.isNullOrBlank()) {
-                                        "$registeredMemberName • ${activeSection.zoneLabel}"
-                                    } else {
-                                        activeSection.zoneLabel
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.85f),
+                                    text = "Memuat Data Plat...",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                )
+                            } else {
+                                Text(
+                                    text = "Masuk & Muat Transaksi Plat",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
                                 )
                             }
                         }
-                    }
-
-                    Button(
-                        onClick = onEnterApp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("btn_enter_smartpark"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BrightCyan,
-                            contentColor = MidnightSlate,
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                    ) {
-                        Text(
-                            text = "Masuk ke ${activeSection.sheetName}",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                        )
                     }
                 }
             }

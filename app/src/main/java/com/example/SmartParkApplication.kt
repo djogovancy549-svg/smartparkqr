@@ -26,7 +26,10 @@ class SmartParkApplication : Application() {
             applicationContext,
             SmartParkDatabase::class.java,
             "smartpark_gate.db",
-        ).build()
+        )
+            .addMigrations(SmartParkDatabase.MIGRATION_1_2)
+            .fallbackToDestructiveMigration()
+            .build()
 
         val prefsRepo = UserPreferencesRepository(applicationContext)
 

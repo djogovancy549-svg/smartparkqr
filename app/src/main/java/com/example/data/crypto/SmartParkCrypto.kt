@@ -50,6 +50,19 @@ object SmartParkCrypto {
         return providedSig == expectedSig
     }
 
+    fun normalizePlate(rawPlate: String): String {
+        return rawPlate.trim().uppercase().replace(Regex("""\s+"""), "")
+    }
+
+    fun formatPlateDisplay(rawPlate: String): String {
+        return rawPlate.trim().uppercase().replace(Regex("""\s+"""), " ")
+    }
+
+    fun isValidPlateFormat(rawPlate: String): Boolean {
+        val clean = normalizePlate(rawPlate)
+        return clean.length >= 3 && clean.any { it.isLetter() } && clean.any { it.isDigit() }
+    }
+
     fun extractTransactionId(rawInput: String): String {
         val trimmed = rawInput.trim().uppercase()
         return if (trimmed.contains(".")) {

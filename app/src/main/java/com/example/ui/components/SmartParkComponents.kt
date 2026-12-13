@@ -24,11 +24,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddCard
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.TwoWheeler
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
@@ -37,6 +43,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -59,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -70,21 +78,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
 import com.example.data.crypto.SmartParkCrypto
+import com.example.data.remote.AppsScriptConfig
 import com.example.domain.model.ParkingMember
 import com.example.domain.model.ParkingSection
+import com.example.domain.model.TopUpPaymentMethod
 import com.example.domain.model.VehicleCategory
+import com.example.ui.theme.AmberTint
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.BrightCyan
 import com.example.ui.theme.CoralError
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.EmeraldTint
 import com.example.ui.theme.IndigoTint
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.MidnightSlate
 import com.example.ui.theme.RoyalIndigo
 import com.example.ui.util.FormatUtils
+import com.example.ui.util.ImageProofUtils
 import com.example.ui.util.QrCodeUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -712,26 +726,65 @@ fun BindTransactionIdDialog(
 @Composable
 fun TopUpBottomSheet(
     prefillMember: ParkingMember?,
+    prefillPlate: String = "",
     currentSection: ParkingSection,
     onDismiss: () -> Unit,
-    onSubmitTopUp: (
+    onSubmitTopUpRequest: (
         nama: String,
         plat: String,
         email: String,
         alamat: String,
         kategori: VehicleCategory,
         nominal: Int,
-        preferredSection: ParkingSection?,
+        metodePembayaran: TopUpPaymentMethod,
+        bankTujuan: String,
+        buktiPreviewUri: String,
+        buktiBase64: String,
+        catatanUser: String,
     ) -> Unit,
 ) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
     var nama by remember { mutableStateOf(prefillMember?.nama ?: "") }
-    var plat by remember { mutableStateOf(prefillMember?.platNomor ?: "") }
+    var plat by remember { mutableStateOf((prefillMember?.platNomor ?: prefillPlate).uppercase()) }
     var email by remember { mutableStateOf(prefillMember?.email ?: "") }
     var alamat by remember { mutableStateOf(prefillMember?.alamat ?: "") }
     var kategori by remember { mutableStateOf(prefillMember?.kategori ?: VehicleCategory.MOTOR) }
     var nominal by remember { mutableIntStateOf(50_000) }
     var customNominalText by remember { mutableStateOf("50000") }
+
+    var paymentMethod by remember { mutableStateOf(TopUpPaymentMethod.TRANSFER_BANK) }
+    var selectedBank by remember { mutableStateOf(AppsScriptConfig.OFFICIAL_BANK_ACCOUNTS.first()) }
+    var proofPreviewUri by remember { mutableStateOf("") }
+    var proofBase64 by remember { mutableStateOf("") }
+    var proofError by remember { mutableStateOf<String?>(null) }
+    var isEncodingProof by remember { mutableStateOf(false) }
+    var catatanUser by remember { mutableStateOf("") }
+    var copiedAccountLabel by remember { mutableStateOf<String?>(null) }
+
+    val proofPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isEncodingProof = true
+        proofError = null
+        scope.launch {
+            val encoded = withContext(Dispatchers.IO) {
+                ImageProofUtils.encodeReceiptToBase64DataUrl(context, uri)
+            }
+            isEncodingProof = false
+            if (!encoded.isNullOrBlank()) {
+                proofPreviewUri = uri.toString()
+                proofBase64 = encoded
+                proofError = null
+            } else {
+                proofError = "Gagal memproses foto bukti transfer. Pilih foto lain (JPG/PNG)."
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -746,14 +799,34 @@ fun TopUpBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Isi Saldo / Daftar QR Baru",
+                text = "Ajukan Isi Saldo (Verifikasi Admin)",
                 style = MaterialTheme.typography.headlineSmall,
             )
-            Text(
-                text = "Min Rp 20.000 • Maks Rp 100.000 • Sisa saldo aktif dengan plat sama otomatis digabung (Rollover) ke ${currentSection.sheetName}.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+
+            Surface(
+                color = AmberTint.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.WarningAmber,
+                        contentDescription = null,
+                        tint = Color(0xFFB45309),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = "Saldo TIDAK langsung bertambah sebelum Anda membayar di Counter atau mengunggah Bukti Transfer & diverifikasi oleh Admin (${currentSection.sheetName}).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFF78350F),
+                    )
+                }
+            }
 
             TariffSelectorRow(
                 selectedCategory = kategori,
@@ -849,20 +922,327 @@ fun TopUpBottomSheet(
                 }
             }
 
+            // Payment Method Picker
+            Text(
+                text = "Pilih Metode Pembayaran",
+                style = MaterialTheme.typography.titleMedium,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TopUpPaymentMethod.entries.forEach { method ->
+                    val selected = paymentMethod == method
+                    val accent = if (method == TopUpPaymentMethod.TRANSFER_BANK) RoyalIndigo else EmeraldSuccess
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("payment_method_${method.apiValue.lowercase()}")
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { paymentMethod = method },
+                        color = if (selected) accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            width = if (selected) 2.dp else 1.dp,
+                            color = if (selected) accent else MaterialTheme.colorScheme.outline,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (method == TopUpPaymentMethod.TRANSFER_BANK) {
+                                    Icons.Filled.AccountBalance
+                                } else {
+                                    Icons.Filled.Storefront
+                                },
+                                contentDescription = method.displayTitle,
+                                tint = accent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = method.displayTitle,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = method.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (paymentMethod == TopUpPaymentMethod.TRANSFER_BANK) {
+                // Destination Bank Account List + Transfer Amount + Receipt Upload
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "Rekening Tujuan Resmi (${FormatUtils.formatRupiah(nominal)})",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = RoyalIndigo,
+                        )
+                        AppsScriptConfig.OFFICIAL_BANK_ACCOUNTS.forEach { bank ->
+                            val isChosen = selectedBank.bankName == bank.bankName
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { selectedBank = bank },
+                                color = if (isChosen) RoyalIndigo.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(
+                                    width = if (isChosen) 1.5.dp else 1.dp,
+                                    color = if (isChosen) RoyalIndigo else MaterialTheme.colorScheme.outline,
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = bank.bankName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                        )
+                                        Text(
+                                            text = bank.accountNumber,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontFamily = JetBrainsMono,
+                                                fontWeight = FontWeight.ExtraBold,
+                                            ),
+                                            color = RoyalIndigo,
+                                        )
+                                        Text(
+                                            text = "a.n. ${bank.accountHolder}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(bank.accountNumber))
+                                            copiedAccountLabel = "${bank.bankName} disalin"
+                                        },
+                                        modifier = Modifier.minimumInteractiveComponentSize(),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ContentCopy,
+                                            contentDescription = "Salin Rekening ${bank.bankName}",
+                                            tint = RoyalIndigo,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (copiedAccountLabel != null) {
+                            Text(
+                                text = "✓ $copiedAccountLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldSuccess,
+                            )
+                        }
+
+                        // Upload Transfer Proof (Photo Picker, 0 permissions required)
+                        OutlinedButton(
+                            onClick = {
+                                proofPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            enabled = !isEncodingProof,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("btn_pick_transfer_proof"),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.UploadFile,
+                                contentDescription = "Unggah Bukti Transfer",
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = when {
+                                    isEncodingProof -> "Memproses Bukti Transfer..."
+                                    proofBase64.isNotBlank() -> "Ganti Foto Bukti Transfer"
+                                    else -> "Unggah Foto Bukti Transfer *"
+                                }
+                            )
+                        }
+
+                        if (proofError != null) {
+                            Text(
+                                text = proofError!!,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CoralError,
+                            )
+                        } else if (proofPreviewUri.isNotBlank()) {
+                            Surface(
+                                color = EmeraldTint.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    AsyncImage(
+                                        model = proofPreviewUri,
+                                        contentDescription = "Pratinjau Bukti Transfer",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .clip(RoundedCornerShape(8.dp)),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.CheckCircle,
+                                                contentDescription = null,
+                                                tint = EmeraldSuccess,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                            Text(
+                                                text = "Bukti transfer terlampir",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = Color(0xFF065F46),
+                                            )
+                                        }
+                                        Text(
+                                            text = "Siap diperiksa & diverifikasi oleh Admin.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFF1E293B),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Counter Cash Payment Instructions
+                Surface(
+                    color = EmeraldTint.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ReceiptLong,
+                            contentDescription = null,
+                            tint = EmeraldSuccess,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Bayar Tunai di Counter / Loket Kantor Pusat",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color(0xFF065F46),
+                            )
+                            Text(
+                                text = "Setelah mengirim permohonan ini, bayar ${FormatUtils.formatRupiah(nominal)} ke petugas loket dengan menunjukkan Kode Permohonan (REQ-...) atau Plat Nomor agar Admin memverifikasi saldo Anda.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFF1E293B),
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = catatanUser,
+                onValueChange = { catatanUser = it },
+                label = {
+                    Text(
+                        if (paymentMethod == TopUpPaymentMethod.TRANSFER_BANK) {
+                            "Nama Pengirim / Bank Asal (Opsional)"
+                        } else {
+                            "Catatan untuk Petugas Counter (Opsional)"
+                        }
+                    )
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("topup_note_input"),
+            )
+
             val isValidNominal = nominal in 20_000..100_000
+            val hasRequiredProof = paymentMethod == TopUpPaymentMethod.BAYAR_COUNTER ||
+                (proofBase64.isNotBlank() && !isEncodingProof)
+
             Button(
                 onClick = {
-                    onSubmitTopUp(nama, plat, email, alamat, kategori, nominal, currentSection)
+                    val bankLabel = if (paymentMethod == TopUpPaymentMethod.TRANSFER_BANK) {
+                        "${selectedBank.bankName} (${selectedBank.accountNumber})"
+                    } else {
+                        "Loket Counter Kantor Pusat"
+                    }
+                    onSubmitTopUpRequest(
+                        nama,
+                        plat,
+                        email,
+                        alamat,
+                        kategori,
+                        nominal,
+                        paymentMethod,
+                        bankLabel,
+                        proofPreviewUri,
+                        proofBase64,
+                        catatanUser,
+                    )
                     onDismiss()
                 },
-                enabled = isValidNominal && nama.isNotBlank() && plat.isNotBlank() && email.isNotBlank(),
+                enabled = isValidNominal &&
+                    nama.isNotBlank() &&
+                    plat.isNotBlank() &&
+                    email.isNotBlank() &&
+                    hasRequiredProof,
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
                     .testTag("btn_submit_topup"),
                 shape = RoundedCornerShape(14.dp),
             ) {
-                Text("Proses Top-Up (${FormatUtils.formatRupiah(nominal)})")
+                Text(
+                    text = if (paymentMethod == TopUpPaymentMethod.TRANSFER_BANK && proofBase64.isBlank()) {
+                        "Lampirkan Bukti Transfer Terlebih Dahulu"
+                    } else {
+                        "Kirim Permohonan (${FormatUtils.formatRupiah(nominal)})"
+                    }
+                )
             }
         }
     }

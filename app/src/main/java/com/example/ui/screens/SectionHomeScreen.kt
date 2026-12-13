@@ -20,11 +20,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.PersonPinCircle
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -34,6 +37,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,25 +51,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.domain.model.GateTapLog
 import com.example.domain.model.ParkingMember
 import com.example.domain.model.ParkingSection
+import com.example.domain.model.ServerSyncState
+import com.example.domain.model.TopUpPaymentMethod
+import com.example.domain.model.TopUpRequestRecord
+import com.example.domain.model.TopUpRequestStatus
 import com.example.ui.SmartParkUiState
 import com.example.ui.components.DigitalPassCard
 import com.example.ui.components.GrabFlexboxMenu
 import com.example.ui.components.GrabMenuAction
 import com.example.ui.components.QrDetailDialog
 import com.example.ui.components.UnsplashBannerCarousel
+import com.example.ui.theme.AmberTint
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CoralError
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.EmeraldTint
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.RoseTint
+import com.example.ui.theme.RoyalIndigo
 import com.example.ui.util.FormatUtils
 
 @Composable
@@ -73,8 +85,10 @@ fun SectionHomeScreen(
     uiState: SmartParkUiState,
     onShowFullQrScreen: () -> Unit,
     onOpenTopUp: () -> Unit,
+    onOpenReadQr: () -> Unit,
     onOpenHistory: () -> Unit,
     onSyncServer: () -> Unit,
+    onSwitchPlate: () -> Unit,
     onGrabMenuAction: (GrabMenuAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -111,7 +125,7 @@ fun SectionHomeScreen(
                 }
             }
 
-            // User's Auto-Detected Registered Section Header
+            // User's Auto-Detected Registered Section & Vehicle Plate Header
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -130,34 +144,91 @@ fun SectionHomeScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Terdaftar Otomatis di ${uiState.activeSection.sheetName}",
-                                style = MaterialTheme.typography.labelLarge,
+                                text = if (uiState.registeredMember != null) {
+                                    "Plat ${uiState.loggedInPlate} • ${uiState.activeSection.sheetName}"
+                                } else {
+                                    "Plat Aktif: ${uiState.loggedInPlate.ifBlank { "-" }}"
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMono),
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
                         Text(
-                            text = uiState.activeSection.zoneLabel,
+                            text = if (uiState.registeredMember != null) {
+                                uiState.activeSection.zoneLabel
+                            } else {
+                                "Belum Ada Kartu Terdaftar"
+                            },
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                     }
 
-                    FilledTonalIconButton(
-                        onClick = onSyncServer,
-                        enabled = !uiState.isSyncing,
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = onSwitchPlate,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("btn_home_switch_plate"),
+                        ) {
+                            Text("Ganti Plat")
+                        }
+
+                        FilledTonalIconButton(
+                            onClick = onSyncServer,
+                            enabled = !uiState.isSyncing,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("btn_sync_server"),
+                        ) {
+                            if (uiState.isSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.CloudSync,
+                                    contentDescription = "Perbarui Saldo",
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Honest Admin Server Sync Indicator
+            if (uiState.serverSyncState == ServerSyncState.PORTAL_ONLY_NO_API ||
+                uiState.serverSyncState == ServerSyncState.OFFLINE_OR_ERROR
+            ) {
+                item {
+                    Surface(
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("btn_sync_server"),
+                            .fillMaxWidth()
+                            .testTag("admin_sync_warning_banner"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = AmberTint.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.55f)),
                     ) {
-                        if (uiState.isSyncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                             Icon(
-                                imageVector = Icons.Filled.CloudSync,
-                                contentDescription = "Perbarui Saldo",
+                                imageVector = Icons.Filled.WarningAmber,
+                                contentDescription = "Status Sinkronisasi Admin",
+                                tint = Color(0xFFB45309),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = if (uiState.serverSyncState == ServerSyncState.PORTAL_ONLY_NO_API) {
+                                    "Mode Lokal: Data belum masuk ke Google Sheet Admin karena Web App Apps Script baru melayani halaman portal HTML (belum ada handler doGet/doPost)."
+                                } else {
+                                    "Offline: Menampilkan cache perangkat. Ketuk ikon awan di atas untuk menyinkronkan ulang ke Admin."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFF78350F),
                             )
                         }
                     }
@@ -180,13 +251,14 @@ fun SectionHomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.QrCode2,
@@ -195,13 +267,51 @@ fun SectionHomeScreen(
                             modifier = Modifier.size(36.dp),
                         )
                         Text(
-                            text = "Belum ada kartu QR terhubung",
+                            text = "Belum ada transaksi untuk plat ${uiState.loggedInPlate}",
                             style = MaterialTheme.typography.titleMedium,
                         )
-                        Button(onClick = onOpenTopUp) {
-                            Text("Daftar & Top-Up Sekarang")
+                        Text(
+                            text = "Daftar & isi saldo untuk kendaraan ini atau impor voucher QR Admin.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = onOpenTopUp,
+                            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
+                        ) {
+                            Text("Daftar & Top-Up untuk ${uiState.loggedInPlate}")
+                        }
+                        TextButton(
+                            onClick = onOpenReadQr,
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        ) {
+                            Text("Baca / Impor QR dari Admin")
                         }
                     }
+                }
+            }
+
+            // Pending / Recent Top-Up Payment Verification Requests
+            val highlightedRequests = uiState.userTopUpRequests.filter {
+                it.status == TopUpRequestStatus.MENUNGGU_VERIFIKASI ||
+                    it.status == TopUpRequestStatus.DITOLAK
+            }.take(3)
+            if (highlightedRequests.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Permohonan Isi Saldo (Verifikasi Admin)",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                items(
+                    items = highlightedRequests,
+                    key = { "home_req_${it.requestId}" },
+                ) { req ->
+                    HomeTopUpVerificationCard(
+                        request = req,
+                        isSyncing = uiState.isSyncing,
+                        onCheckStatus = onSyncServer,
+                    )
                 }
             }
 
@@ -437,6 +547,146 @@ private fun UserCompactHistoryRow(log: GateTapLog) {
                     else -> CoralError
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun HomeTopUpVerificationCard(
+    request: TopUpRequestRecord,
+    isSyncing: Boolean,
+    onCheckStatus: () -> Unit,
+) {
+    val isPending = request.status == TopUpRequestStatus.MENUNGGU_VERIFIKASI
+    val isRejected = request.status == TopUpRequestStatus.DITOLAK
+    val accent = when {
+        isRejected -> CoralError
+        isPending -> Color(0xFFB45309)
+        else -> EmeraldSuccess
+    }
+    val bgTint = when {
+        isRejected -> RoseTint.copy(alpha = 0.6f)
+        isPending -> AmberTint.copy(alpha = 0.65f)
+        else -> EmeraldTint.copy(alpha = 0.6f)
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_topup_request_${request.requestId}"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = bgTint),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isRejected) Icons.Filled.WarningAmber else Icons.Filled.HourglassTop,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = request.status.displayLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accent,
+                    )
+                }
+                Text(
+                    text = FormatUtils.formatRupiah(request.nominalTopup),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                    color = accent,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (request.buktiTransferUri.isNotBlank() &&
+                    !request.buktiTransferUri.startsWith("data:")
+                ) {
+                    AsyncImage(
+                        model = request.buktiTransferUri,
+                        contentDescription = "Bukti Transfer ${request.requestId}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(8.dp)),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.75f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (request.paymentMethod == TopUpPaymentMethod.TRANSFER_BANK) {
+                                Icons.Filled.AccountBalance
+                            } else {
+                                Icons.Filled.Storefront
+                            },
+                            contentDescription = null,
+                            tint = RoyalIndigo,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${request.requestId} • ${request.paymentMethod.displayTitle}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                        color = Color(0xFF0F172A),
+                    )
+                    Text(
+                        text = if (request.paymentMethod == TopUpPaymentMethod.TRANSFER_BANK) {
+                            "Tujuan: ${request.bankTujuan}"
+                        } else {
+                            "Bayar tunai di Counter Kantor Pusat lalu Admin verifikasi"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFF1E293B),
+                    )
+                    if (isRejected && request.catatanAdmin.isNotBlank()) {
+                        Text(
+                            text = "Alasan Admin: ${request.catatanAdmin}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CoralError,
+                        )
+                    }
+                }
+            }
+
+            if (isPending) {
+                OutlinedButton(
+                    onClick = onCheckStatus,
+                    enabled = !isSyncing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize(),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text("Cek Status Verifikasi Admin")
+                }
+            }
         }
     }
 }

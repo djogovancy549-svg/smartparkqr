@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.crypto.SmartParkCrypto
 import com.example.data.local.UserSessionPrefs
 import com.example.data.repository.SmartParkRepository
 import com.example.domain.model.GateTapLog
@@ -10,6 +11,10 @@ import com.example.domain.model.ParkingMember
 import com.example.domain.model.ParkingSection
 import com.example.domain.model.PassStatus
 import com.example.domain.model.SectionSummary
+import com.example.domain.model.ServerSyncState
+import com.example.domain.model.TopUpPaymentMethod
+import com.example.domain.model.TopUpRequestRecord
+import com.example.domain.model.TopUpRequestStatus
 import com.example.domain.model.VehicleCategory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,14 +26,21 @@ import kotlinx.coroutines.launch
 
 data class SmartParkUiState(
     val isLoading: Boolean = true,
+    val loggedInPlate: String = "",
+    val isLoggingInByPlate: Boolean = false,
+    val plateLoginError: String? = null,
     val registeredMember: ParkingMember? = null,
+    val platePasses: List<ParkingMember> = emptyList(),
     val activeSection: ParkingSection = ParkingSection.SECTION_1,
     val isExpiredOver30Days: Boolean = false,
     val daysRemaining: Int = 30,
     val idleDays: Int = 0,
     val userBalanceHistory: List<GateTapLog> = emptyList(),
     val userArchivedRecords: List<ParkingMember> = emptyList(),
+    val userTopUpRequests: List<TopUpRequestRecord> = emptyList(),
+    val pendingTopUpCount: Int = 0,
     val sectionSummaries: List<SectionSummary> = emptyList(),
+    val serverSyncState: ServerSyncState = ServerSyncState.UNKNOWN,
     val isSyncing: Boolean = false,
     val snackbarMessage: String? = null,
     val prefs: UserSessionPrefs = UserSessionPrefs(),
@@ -37,7 +49,21 @@ data class SmartParkUiState(
 private data class TransientUiState(
     val isLoading: Boolean = true,
     val isSyncing: Boolean = false,
+    val isLoggingInByPlate: Boolean = false,
+    val plateLoginError: String? = null,
     val snackbarMessage: String? = null,
+)
+
+private data class CoreLocalData(
+    val prefs: UserSessionPrefs,
+    val allMembers: List<ParkingMember>,
+    val allLogs: List<GateTapLog>,
+)
+
+private data class RequestAndSyncState(
+    val allRequests: List<TopUpRequestRecord>,
+    val syncState: ServerSyncState,
+    val transient: TransientUiState,
 )
 
 class SmartParkViewModel(
@@ -47,16 +73,46 @@ class SmartParkViewModel(
     private val transientState = MutableStateFlow(TransientUiState())
 
     val uiState: StateFlow<SmartParkUiState> = combine(
-        repository.prefsFlow,
-        repository.allMembersFlow,
-        repository.sectionSummariesFlow,
-        repository.tapLogsFlow,
-        transientState,
-    ) { prefs, allMembers, summaries, allLogs, transient ->
-        val registered = allMembers.firstOrNull {
-            it.id.equals(prefs.registeredMemberId, ignoreCase = true)
-        } ?: allMembers.firstOrNull { it.status == PassStatus.AKTIF }
-            ?: allMembers.firstOrNull()
+        combine(
+            repository.prefsFlow,
+            repository.allMembersFlow,
+            repository.tapLogsFlow,
+        ) { prefs, allMembers, allLogs ->
+            CoreLocalData(prefs = prefs, allMembers = allMembers, allLogs = allLogs)
+        },
+        combine(
+            repository.topUpRequestsFlow,
+            repository.serverSyncStateFlow,
+            transientState,
+        ) { allRequests, syncState, transient ->
+            RequestAndSyncState(allRequests = allRequests, syncState = syncState, transient = transient)
+        },
+    ) { core, reqSync ->
+        val prefs = core.prefs
+        val allMembers = core.allMembers
+        val allLogs = core.allLogs
+        val allRequests = reqSync.allRequests
+        val syncState = reqSync.syncState
+        val transient = reqSync.transient
+
+        val normalizedPlate = SmartParkCrypto.normalizePlate(prefs.loggedInPlate)
+
+        val platePasses = if (normalizedPlate.isBlank()) {
+            emptyList()
+        } else {
+            allMembers.filter { member ->
+                SmartParkCrypto.normalizePlate(member.platNomor) == normalizedPlate
+            }
+        }
+
+        val registered = if (normalizedPlate.isBlank()) {
+            null
+        } else {
+            platePasses.firstOrNull { it.status == PassStatus.AKTIF }
+                ?: platePasses.firstOrNull { it.id.equals(prefs.registeredMemberId, ignoreCase = true) }
+                ?: platePasses.firstOrNull { it.status == PassStatus.NONAKTIF_ARSIP }
+                ?: platePasses.firstOrNull()
+        }
 
         val resolvedSection = registered?.section ?: ParkingSection.SECTION_1
         val now = System.currentTimeMillis()
@@ -65,40 +121,49 @@ class SmartParkViewModel(
         val expiredOver30 = registered != null &&
             (registered.status == PassStatus.NONAKTIF_ARSIP || idle >= ParkingSection.INACTIVE_DAYS_LIMIT)
 
-        // Strictly scope history and archive ONLY to this registered user (matching ID or normalized plate)
-        val normalizedPlate = registered?.platNomor?.replace(" ", "")?.uppercase() ?: ""
-        val userHistory = if (registered == null) {
+        val plateTrxIds = platePasses.map { it.id.uppercase() }.toSet()
+        val userRequests = if (normalizedPlate.isBlank()) {
+            emptyList()
+        } else {
+            allRequests.filter { req ->
+                SmartParkCrypto.normalizePlate(req.platNomor) == normalizedPlate
+            }
+        }
+        val plateReqIds = userRequests.map { it.requestId.uppercase() }.toSet()
+
+        val userHistory = if (normalizedPlate.isBlank()) {
             emptyList()
         } else {
             allLogs.filter { log ->
-                log.transactionId.equals(registered.id, ignoreCase = true) ||
-                    (normalizedPlate.isNotBlank() &&
-                        log.platNomor.replace(" ", "").uppercase() == normalizedPlate)
+                SmartParkCrypto.normalizePlate(log.platNomor) == normalizedPlate ||
+                    log.transactionId.uppercase() in plateTrxIds ||
+                    log.transactionId.uppercase() in plateReqIds
             }
         }
 
-        val userArchive = if (registered == null) {
+        val userArchive = if (normalizedPlate.isBlank()) {
             emptyList()
         } else {
-            allMembers.filter { member ->
-                member.status == PassStatus.NONAKTIF_ARSIP && (
-                    member.id.equals(registered.id, ignoreCase = true) ||
-                        (normalizedPlate.isNotBlank() &&
-                            member.platNomor.replace(" ", "").uppercase() == normalizedPlate)
-                    )
-            }
+            platePasses.filter { member -> member.status == PassStatus.NONAKTIF_ARSIP }
         }
 
         SmartParkUiState(
             isLoading = transient.isLoading && allMembers.isEmpty(),
+            loggedInPlate = prefs.loggedInPlate,
+            isLoggingInByPlate = transient.isLoggingInByPlate,
+            plateLoginError = transient.plateLoginError,
             registeredMember = registered,
+            platePasses = platePasses,
             activeSection = resolvedSection,
             isExpiredOver30Days = expiredOver30,
             daysRemaining = remaining,
             idleDays = idle,
             userBalanceHistory = userHistory,
             userArchivedRecords = userArchive,
-            sectionSummaries = summaries,
+            userTopUpRequests = userRequests,
+            pendingTopUpCount = userRequests.count { it.status == TopUpRequestStatus.MENUNGGU_VERIFIKASI },
+            sectionSummaries = emptyList(),
+            serverSyncState = syncState,
             isSyncing = transient.isSyncing,
             snackbarMessage = transient.snackbarMessage,
             prefs = prefs,
@@ -116,6 +181,48 @@ class SmartParkViewModel(
         }
     }
 
+    fun loginWithVehiclePlate(
+        plateInput: String,
+        onLoggedIn: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            transientState.update { it.copy(isLoggingInByPlate = true, plateLoginError = null) }
+            val result = repository.loginWithVehiclePlate(plateInput)
+            result.onSuccess { foundMember ->
+                val formattedPlate = SmartParkCrypto.formatPlateDisplay(plateInput)
+                transientState.update {
+                    it.copy(
+                        isLoggingInByPlate = false,
+                        plateLoginError = null,
+                        snackbarMessage = if (foundMember != null) {
+                            "Data plat $formattedPlate dimuat (${foundMember.section.sheetName})"
+                        } else {
+                            "Masuk sebagai $formattedPlate • Belum ada transaksi terdaftar."
+                        },
+                    )
+                }
+                onLoggedIn()
+            }.onFailure { err ->
+                transientState.update {
+                    it.copy(
+                        isLoggingInByPlate = false,
+                        plateLoginError = err.message ?: "Plat nomor kendaraan tidak valid.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearPlateLoginError() {
+        transientState.update { it.copy(plateLoginError = null) }
+    }
+
+    fun switchVehiclePlate() {
+        viewModelScope.launch {
+            repository.logoutVehiclePlate()
+        }
+    }
+
     fun bindTransactionId(idOrToken: String) {
         viewModelScope.launch {
             val res = repository.bindRegisteredMember(idOrToken)
@@ -123,7 +230,7 @@ class SmartParkViewModel(
                 state.copy(
                     snackbarMessage = res.fold(
                         onSuccess = { member ->
-                            "Terhubung otomatis ke ${member.section.sheetName} (${member.id})"
+                            "Terhubung otomatis ke ${member.section.sheetName} (${member.platNomor})"
                         },
                         onFailure = { err -> err.message ?: "ID Transaksi tidak ditemukan." },
                     ),
@@ -132,49 +239,45 @@ class SmartParkViewModel(
         }
     }
 
-    fun switchToSection(section: ParkingSection) {
-        viewModelScope.launch {
-            val member = repository.switchRegisteredUserToSection(section)
-            transientState.update {
-                it.copy(
-                    snackbarMessage = if (member != null) {
-                        "Berada di ${section.sheetName} (${member.id})"
-                    } else {
-                        "Belum ada kartu terdaftar di ${section.sheetName}."
-                    },
-                )
-            }
-        }
-    }
-
-    fun topUpOrRegisterMember(
+    fun submitTopUpRequest(
         nama: String,
         plat: String,
         email: String,
         alamat: String,
         kategori: VehicleCategory,
         nominal: Int,
-        preferredSection: ParkingSection? = null,
+        metodePembayaran: TopUpPaymentMethod,
+        bankTujuan: String,
+        buktiPreviewUri: String,
+        buktiBase64: String,
+        catatanUser: String,
     ) {
         viewModelScope.launch {
-            val result = repository.buatTransaksiTopUp(
+            val result = repository.ajukanPermohonanTopUp(
                 nama = nama,
                 platNomor = plat,
                 email = email,
                 alamat = alamat,
                 kategori = kategori,
                 nominalTopup = nominal,
-                preferredSection = preferredSection,
+                metodePembayaran = metodePembayaran,
+                bankTujuan = bankTujuan,
+                buktiPreviewUri = buktiPreviewUri,
+                buktiBase64 = buktiBase64,
+                catatanUser = catatanUser,
             )
-            result.onSuccess { newMember ->
+            result.onSuccess { req ->
+                val syncNote = if (repository.serverSyncStateFlow.value == ServerSyncState.SYNCED) {
+                    "Permohonan ${req.requestId} terkirim ke Admin. Saldo akan bertambah setelah diverifikasi."
+                } else {
+                    "Permohonan ${req.requestId} dicatat (Menunggu Verifikasi Admin • aktifkan API Code.gs agar masuk Spreadsheet)."
+                }
                 transientState.update {
-                    it.copy(
-                        snackbarMessage = "Top-Up berhasil! Terdaftar di ${newMember.section.sheetName} (${newMember.id})",
-                    )
+                    it.copy(snackbarMessage = syncNote)
                 }
             }.onFailure { err ->
                 transientState.update {
-                    it.copy(snackbarMessage = err.message ?: "Gagal memproses top-up.")
+                    it.copy(snackbarMessage = err.message ?: "Gagal mengirim permohonan top-up.")
                 }
             }
         }
@@ -198,7 +301,7 @@ class SmartParkViewModel(
                 photoUri = photoUri,
             )
             transientState.update {
-                it.copy(snackbarMessage = "Profil pengguna berhasil disimpan.")
+                it.copy(snackbarMessage = "Profil & plat kendaraan berhasil disimpan.")
             }
         }
     }

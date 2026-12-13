@@ -50,6 +50,13 @@ enum class PassStatus(val apiValue: String) {
     }
 }
 
+enum class ServerSyncState {
+    UNKNOWN,
+    SYNCED,
+    PORTAL_ONLY_NO_API,
+    OFFLINE_OR_ERROR,
+}
+
 enum class ParkingSection(
     val number: Int,
     val sheetName: String,
@@ -169,3 +176,70 @@ sealed interface GateTapResult {
         val message: String,
     ) : GateTapResult
 }
+
+enum class TopUpPaymentMethod(
+    val apiValue: String,
+    val displayTitle: String,
+    val subtitle: String,
+) {
+    TRANSFER_BANK(
+        apiValue = "TRANSFER",
+        displayTitle = "Transfer Bank + Bukti",
+        subtitle = "Transfer ke rekening CV Enam Bintan Indonesia & unggah bukti",
+    ),
+    BAYAR_COUNTER(
+        apiValue = "COUNTER",
+        displayTitle = "Bayar di Counter / Loket",
+        subtitle = "Bayar tunai di loket kantor pusat untuk diverifikasi Admin",
+    );
+
+    companion object {
+        fun fromApiValue(value: String): TopUpPaymentMethod {
+            return entries.firstOrNull {
+                it.apiValue.equals(value.trim(), ignoreCase = true)
+            } ?: TRANSFER_BANK
+        }
+    }
+}
+
+enum class TopUpRequestStatus(
+    val apiValue: String,
+    val displayLabel: String,
+) {
+    MENUNGGU_VERIFIKASI("MENUNGGU_VERIFIKASI", "Menunggu Verifikasi Admin"),
+    DISETUJUI("DISETUJUI", "Disetujui & Saldo Masuk"),
+    DITOLAK("DITOLAK", "Ditolak Admin");
+
+    companion object {
+        fun fromApiValue(value: String): TopUpRequestStatus {
+            return entries.firstOrNull {
+                it.apiValue.equals(value.trim(), ignoreCase = true)
+            } ?: MENUNGGU_VERIFIKASI
+        }
+    }
+}
+
+data class BankAccountInfo(
+    val bankName: String,
+    val accountNumber: String,
+    val accountHolder: String,
+)
+
+data class TopUpRequestRecord(
+    val requestId: String,
+    val platNomor: String,
+    val nama: String,
+    val email: String,
+    val alamat: String,
+    val kategori: VehicleCategory,
+    val nominalTopup: Int,
+    val paymentMethod: TopUpPaymentMethod,
+    val bankTujuan: String,
+    val buktiTransferUri: String,
+    val catatanUser: String,
+    val status: TopUpRequestStatus,
+    val catatanAdmin: String,
+    val createdAtMillis: Long,
+    val verifiedAtMillis: Long? = null,
+)
+

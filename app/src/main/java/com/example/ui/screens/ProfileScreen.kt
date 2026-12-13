@@ -87,14 +87,14 @@ fun ProfileScreen(
     var email by remember {
         mutableStateOf(uiState.prefs.profileEmail.ifBlank { member?.email ?: "" })
     }
-    var plat by remember { mutableStateOf(member?.platNomor ?: "") }
+    var plat by remember { mutableStateOf(member?.platNomor ?: uiState.loggedInPlate) }
     var kategori by remember { mutableStateOf(member?.kategori ?: VehicleCategory.MOTOR) }
     var photoUri by remember { mutableStateOf(uiState.prefs.profilePhotoUri) }
 
-    LaunchedEffect(member?.id, uiState.prefs.profileName) {
+    LaunchedEffect(member?.id, uiState.loggedInPlate, uiState.prefs.profileName) {
         if (name.isBlank()) name = uiState.prefs.profileName.ifBlank { member?.nama ?: "" }
         if (email.isBlank()) email = uiState.prefs.profileEmail.ifBlank { member?.email ?: "" }
-        if (plat.isBlank()) plat = member?.platNomor ?: ""
+        if (plat.isBlank()) plat = member?.platNomor ?: uiState.loggedInPlate
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
