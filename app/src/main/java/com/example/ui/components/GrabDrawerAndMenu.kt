@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +75,8 @@ import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.MidnightSlate
 import com.example.ui.theme.RoyalIndigo
 import kotlinx.coroutines.delay
+
+private const val SIDEBAR_MASCOT_ASSET_URI = "file:///android_asset/smartpark_3d_decor.png"
 
 enum class GrabMenuAction {
     MY_QR,
@@ -201,6 +211,16 @@ fun UnsplashBannerCarousel(
     modifier: Modifier = Modifier,
 ) {
     val pagerState = rememberPagerState(pageCount = { unsplashSlides.size })
+    val infiniteTransition = rememberInfiniteTransition(label = "banner_mascot_float")
+    val mascotOffsetY by infiniteTransition.animateFloat(
+        initialValue = -4f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "banner_mascot_y",
+    )
 
     LaunchedEffect(pagerState) {
         while (true) {
@@ -236,9 +256,9 @@ fun UnsplashBannerCarousel(
                         .background(
                             Brush.horizontalGradient(
                                 colors = listOf(
-                                    MidnightSlate.copy(alpha = 0.92f),
-                                    MidnightSlate.copy(alpha = 0.65f),
-                                    MidnightSlate.copy(alpha = 0.25f),
+                                    MidnightSlate.copy(alpha = 0.94f),
+                                    MidnightSlate.copy(alpha = 0.72f),
+                                    MidnightSlate.copy(alpha = 0.32f),
                                 ),
                             )
                         ),
@@ -246,7 +266,7 @@ fun UnsplashBannerCarousel(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(18.dp),
+                        .padding(start = 18.dp, top = 16.dp, bottom = 16.dp, end = 114.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Surface(
@@ -281,10 +301,22 @@ fun UnsplashBannerCarousel(
             }
         }
 
-        Row(
+        // Decorative 3D Character Accent on Banner Right Edge
+        AsyncImage(
+            model = SIDEBAR_MASCOT_ASSET_URI,
+            contentDescription = "Ilustrasi Dekoratif SmartPark QR",
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(14.dp),
+                .padding(end = 6.dp, top = 8.dp)
+                .size(width = 104.dp, height = 152.dp)
+                .offset(y = mascotOffsetY.dp),
+        )
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -608,6 +640,70 @@ fun SmartParkDrawerSheetContent(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),
                     )
+                }
+            }
+
+            // Decorative 3D Phone Character Showcase inside Sidebar Drawer
+            val drawerTransition = rememberInfiniteTransition(label = "drawer_mascot_float")
+            val drawerFloatY by drawerTransition.animateFloat(
+                initialValue = -5f,
+                targetValue = 5f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "drawer_mascot_y",
+            )
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("drawer_3d_decoration"),
+                shape = RoundedCornerShape(20.dp),
+                color = MidnightSlate,
+                border = BorderStroke(1.dp, BrightCyan.copy(alpha = 0.35f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    RoyalIndigo.copy(alpha = 0.55f),
+                                    MidnightSlate,
+                                ),
+                            )
+                        )
+                        .padding(14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AsyncImage(
+                            model = SIDEBAR_MASCOT_ASSET_URI,
+                            contentDescription = "Hiasan Karakter 3D SmartPark QR",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(width = 160.dp, height = 190.dp)
+                                .offset(y = drawerFloatY.dp),
+                        )
+                        Surface(
+                            color = BrightCyan.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, BrightCyan.copy(alpha = 0.4f)),
+                        ) {
+                            Text(
+                                text = "SmartPark Mobile • 6*IND.CV",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = BrightCyan,
+                            )
+                        }
+                    }
                 }
             }
         }

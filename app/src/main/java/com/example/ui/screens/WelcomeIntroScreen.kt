@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -73,6 +80,9 @@ import com.example.ui.theme.RoyalIndigo
 
 private const val FRONT_GEOMETRIC_ASSET_URI =
     "file:///android_asset/welcome_geometric_bg.jpg"
+
+private const val FRONT_3D_DECOR_ASSET_URI =
+    "file:///android_asset/smartpark_3d_decor.png"
 
 private val SAMPLE_VEHICLE_PLATES = listOf(
     "DK 1234 AB",
@@ -194,52 +204,101 @@ fun WelcomeIntroScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Center Brand & Developer Motto
+                // Center Brand & Decorative 3D Showcase
+                val heroTransition = rememberInfiniteTransition(label = "welcome_3d_float")
+                val heroOffsetY by heroTransition.animateFloat(
+                    initialValue = -5f,
+                    targetValue = 5f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 2300, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "welcome_3d_y",
+                )
+
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(
+                                            Brush.linearGradient(
+                                                colors = listOf(RoyalIndigo, BrightCyan),
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.QrCode2,
+                                        contentDescription = "Logo SmartPark QR",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(30.dp),
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = "SmartPark QR",
+                                        style = MaterialTheme.typography.displaySmall.copy(
+                                            fontSize = 28.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                        ),
+                                        color = Color.White,
+                                    )
+                                    Text(
+                                        text = "Kartu Parkir & Saldo",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = BrightCyan,
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "Masuk menggunakan plat nomor kendaraan Anda untuk membaca QR aktif, sisa saldo, masa aktif 30 hari, dan riwayat kendaraan.",
+                                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                                color = Color.White.copy(alpha = 0.9f),
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
                         Box(
                             modifier = Modifier
-                                .size(62.dp)
-                                .clip(RoundedCornerShape(18.dp))
+                                .size(width = 112.dp, height = 148.dp)
+                                .clip(RoundedCornerShape(20.dp))
                                 .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(RoyalIndigo, BrightCyan),
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            BrightCyan.copy(alpha = 0.25f),
+                                            Color.Transparent,
+                                        )
                                     )
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.QrCode2,
-                                contentDescription = "Logo SmartPark QR",
-                                tint = Color.White,
-                                modifier = Modifier.size(34.dp),
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "SmartPark QR",
-                                style = MaterialTheme.typography.displaySmall.copy(
-                                    fontSize = 32.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                ),
-                                color = Color.White,
-                            )
-                            Text(
-                                text = "Kartu Parkir & Saldo Kendaraan",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = BrightCyan,
+                            AsyncImage(
+                                model = FRONT_3D_DECOR_ASSET_URI,
+                                contentDescription = "Hiasan 3D SmartPark QR",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .offset(y = heroOffsetY.dp)
+                                    .testTag("welcome_3d_decor_image"),
                             )
                         }
                     }
-
-                    Text(
-                        text = "Masuk menggunakan plat nomor kendaraan Anda untuk membaca QR aktif, sisa saldo, masa aktif 30 hari, serta seluruh riwayat dan arsip transaksi kendaraan Anda.",
-                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
-                        color = Color.White.copy(alpha = 0.9f),
-                    )
 
                     // Company Motto & Developer Card
                     Card(
