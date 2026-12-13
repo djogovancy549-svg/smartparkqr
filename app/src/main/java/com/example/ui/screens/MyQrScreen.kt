@@ -65,6 +65,7 @@ fun MyQrScreen(
     uiState: SmartParkUiState,
     onSyncBalance: () -> Unit,
     onOpenTopUp: () -> Unit,
+    onOpenReadQr: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val member = uiState.registeredMember
@@ -90,6 +91,9 @@ fun MyQrScreen(
                 )
                 Button(onClick = onOpenTopUp) {
                     Text("Daftar & Isi Saldo Sekarang")
+                }
+                OutlinedButton(onClick = onOpenReadQr) {
+                    Text("Baca / Impor QR Admin")
                 }
             } else {
                 val qrBitmap = remember(member.qrToken) {
@@ -313,6 +317,19 @@ fun MyQrScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Perbarui Saldo")
                     }
+                }
+
+                OutlinedButton(
+                    onClick = onOpenReadQr,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("btn_read_import_qr"),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Baca / Impor QR dari Admin (PNG / Token)")
                 }
             }
         }

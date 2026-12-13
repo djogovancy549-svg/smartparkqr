@@ -54,7 +54,7 @@ import com.example.ui.theme.MidnightSlate
 import com.example.ui.theme.RoyalIndigo
 
 private const val FRONT_GEOMETRIC_ASSET_URI =
-    "file:///android_asset/aistudio/Purple_Square_Geometric_Dot__Surface_Purple_Gradient_Border__Block__Green__Decoration_PNG_and_Vector_with_Transparent_Background_for_Free_Download_d7cd2689.jpg"
+    "file:///android_asset/welcome_geometric_bg.jpg"
 
 @Composable
 fun WelcomeIntroScreen(
@@ -186,7 +186,7 @@ fun WelcomeIntroScreen(
                     )
 
                     Text(
-                        text = "Sistem Gate Parkir Digital Terpadu 5-Section. Pindai QR Code atau masukkan kode parkir untuk validasi keamanan HMAC-SHA256 dan pemotongan saldo otomatis sesuai tarif kendaraan.",
+                        text = "Sistem Gate Parkir Digital Terpadu 5-Section. Tampilkan QR Code aktif Anda untuk dipindai petugas gate atau impor voucher QR Admin dengan validasi keamanan HMAC-SHA256 dan pantau saldo Anda secara real-time.",
                         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp),
                         color = Color.White.copy(alpha = 0.9f),
                     )

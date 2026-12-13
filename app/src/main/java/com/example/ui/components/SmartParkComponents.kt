@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -47,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.data.crypto.SmartParkCrypto
 import com.example.domain.model.ParkingMember
 import com.example.domain.model.ParkingSection
 import com.example.domain.model.VehicleCategory
@@ -79,6 +86,9 @@ import com.example.ui.theme.MidnightSlate
 import com.example.ui.theme.RoyalIndigo
 import com.example.ui.util.FormatUtils
 import com.example.ui.util.QrCodeUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 fun VehicleCategory.icon(): ImageVector = when (this) {
     VehicleCategory.MOTOR -> Icons.Filled.TwoWheeler
@@ -540,7 +550,35 @@ fun BindTransactionIdDialog(
     onDismiss: () -> Unit,
     onConfirmId: (String) -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var idInput by remember { mutableStateOf(currentId) }
+    var qrErrorMessage by remember { mutableStateOf<String?>(null) }
+    var isDecodingQr by remember { mutableStateOf(false) }
+
+    val parsedPreview = remember(idInput) {
+        com.example.data.crypto.SmartParkCrypto.parseAdminQrPayload(idInput)
+    }
+
+    val qrPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isDecodingQr = true
+        qrErrorMessage = null
+        scope.launch {
+            val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                QrCodeUtils.decodeQrFromUri(context, uri)
+            }
+            isDecodingQr = false
+            if (!decoded.isNullOrBlank()) {
+                idInput = decoded.trim().uppercase()
+                qrErrorMessage = null
+            } else {
+                qrErrorMessage = "Gambar tidak mengandung QR Code SmartPark yang terbaca."
+            }
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -555,18 +593,50 @@ fun BindTransactionIdDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "Hubungkan ID Parkir Anda",
+                    text = "Baca QR / Hubungkan ID Parkir",
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Text(
-                    text = "Masukkan ID Transaksi (mis. PRK-S1-...) agar aplikasi otomatis membuka section tempat akun Anda terdaftar.",
+                    text = "Pilih gambar QR voucher dari Admin (PNG/Galeri) atau tempel Token QR / ID Transaksi (PRK-S1-...) agar aplikasi membuka section akun Anda.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                OutlinedButton(
+                    onClick = {
+                        qrPickerLauncher.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
+                    enabled = !isDecodingQr,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("btn_pick_qr_image"),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.QrCode2,
+                        contentDescription = "Baca Gambar QR dari Galeri",
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isDecodingQr) "Membaca QR..." else "Baca QR dari Galeri (PNG/Foto)",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+
                 OutlinedTextField(
                     value = idInput,
-                    onValueChange = { idInput = it.uppercase() },
-                    label = { Text("ID Transaksi") },
+                    onValueChange = {
+                        idInput = it.uppercase()
+                        qrErrorMessage = null
+                    },
+                    label = { Text("Token QR atau ID Transaksi") },
+                    placeholder = { Text("PRK-S1-20261213-8079.A1B2...") },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMono),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
@@ -574,6 +644,44 @@ fun BindTransactionIdDialog(
                         .fillMaxWidth()
                         .testTag("input_bind_trx_id"),
                 )
+
+                if (qrErrorMessage != null) {
+                    Text(
+                        text = qrErrorMessage!!,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CoralError,
+                    )
+                } else if (parsedPreview != null) {
+                    Surface(
+                        color = EmeraldSuccess.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "Terdeteksi: ${parsedPreview.section.sheetName} (${parsedPreview.section.zoneLabel})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = EmeraldSuccess,
+                            )
+                            Text(
+                                text = if (parsedPreview.hasValidSignatureFormat) {
+                                    "ID ${parsedPreview.transactionId} • Token HMAC-SHA256 Valid"
+                                } else {
+                                    "ID ${parsedPreview.transactionId}"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -587,8 +695,10 @@ fun BindTransactionIdDialog(
                             onConfirmId(idInput)
                             onDismiss()
                         },
-                        enabled = idInput.isNotBlank(),
-                        modifier = Modifier.testTag("btn_confirm_bind_id"),
+                        enabled = idInput.isNotBlank() && !isDecodingQr,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("btn_confirm_bind_id"),
                     ) {
                         Text("Hubungkan")
                     }

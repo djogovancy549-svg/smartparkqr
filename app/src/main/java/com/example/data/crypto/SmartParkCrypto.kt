@@ -10,9 +10,19 @@ import javax.crypto.spec.SecretKeySpec
  * - ID Transaksi format: PRK-S{1..5}-{yyyyMMddHHmmss}-{4digit}
  * - QR Token format: {idTransaksi}.{16-char uppercase HMAC-SHA256 hex}
  */
+data class ParsedQrPayload(
+    val rawToken: String,
+    val transactionId: String,
+    val section: ParkingSection,
+    val signatureHex: String?,
+    val hasValidSignatureFormat: Boolean,
+)
+
 object SmartParkCrypto {
 
     const val DEFAULT_LOCAL_SECRET = "SMARTPARK-LOCAL-GATE-KEY-2026"
+    private val ID_PATTERN = Regex("""^PRK-S([1-5])-[A-Z0-9]+(?:-[A-Z0-9]+)*$""")
+    private val SIG_HEX_PATTERN = Regex("""^[A-F0-9]{8,64}$""")
 
     fun generateSecureQrToken(
         idTransaksi: String,
@@ -53,6 +63,35 @@ object SmartParkCrypto {
         val trimmed = rawInput.trim()
         val dotIdx = trimmed.indexOf('.')
         return dotIdx > 0 && dotIdx < trimmed.length - 1
+    }
+
+    /**
+     * Parses either a full Admin QR payload ("PRK-S1-20261213103000-8079.A1B2C3D4E5F60718")
+     * or a raw transaction ID ("PRK-S1-20261213103000-8079") into structured metadata.
+     */
+    fun parseAdminQrPayload(rawInput: String): ParsedQrPayload? {
+        val normalized = rawInput.trim().uppercase()
+        if (normalized.isBlank()) return null
+
+        val parts = normalized.split(".")
+        if (parts.size > 2) return null
+
+        val idPart = parts[0].trim()
+        val match = ID_PATTERN.matchEntire(idPart) ?: return null
+        val secNum = match.groupValues[1].toIntOrNull() ?: return null
+        val section = ParkingSection.fromNumber(secNum)
+
+        val sigPart = parts.getOrNull(1)?.trim()
+        val sigValid = sigPart != null && SIG_HEX_PATTERN.matches(sigPart)
+        if (parts.size == 2 && !sigValid) return null
+
+        return ParsedQrPayload(
+            rawToken = normalized,
+            transactionId = idPart,
+            section = section,
+            signatureHex = sigPart,
+            hasValidSignatureFormat = sigValid,
+        )
     }
 
     /**

@@ -1,6 +1,8 @@
 package com.example.data.remote
 
 import com.squareup.moshi.JsonClass
+import okhttp3.ResponseBody
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
@@ -47,6 +49,8 @@ data class AppsScriptTrxDto(
     val topupBaru: Int = 0,
     val rolloverLama: Int = 0,
     val totalSaldoAktif: Int = 0,
+    val estimasiTap: Int = 0,
+    val sisaReceh: Int = 0,
     val sisaHariAktif: Int = 30,
     val qrPayload: String = "",
     val status: String = "AKTIF",
@@ -66,16 +70,16 @@ data class AppsScriptArsipDto(
 
 interface SmartParkApiService {
     @GET
-    suspend fun fetchUserDashboard(
+    suspend fun fetchUserDashboardRaw(
         @Url url: String,
-        @Query("action") action: String = "userStatus",
+        @Query("action") action: String = "getDashboardData",
         @Query("id") transactionId: String,
         @Query("pin") adminPin: String = AppsScriptConfig.DEFAULT_PIN,
-    ): AppsScriptDashboardResponse
+    ): Response<ResponseBody>
 
     @POST
-    suspend fun submitUserTopUp(
+    suspend fun submitUserTopUpRaw(
         @Url url: String,
         @Body body: UserTopUpRequest,
-    ): UserTopUpResponse
+    ): Response<ResponseBody>
 }

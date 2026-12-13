@@ -364,6 +364,7 @@ fun SmartParkAppShell(
                                 uiState = uiState,
                                 onSyncBalance = { viewModel.syncUserBalance() },
                                 onOpenTopUp = { showTopUpSheet = true },
+                                onOpenReadQr = { showBindIdDialog = true },
                             )
                         }
 

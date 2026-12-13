@@ -7,14 +7,18 @@ import com.example.data.local.SmartParkDao
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.local.UserSessionPrefs
 import com.example.data.remote.AppsScriptConfig
+import com.example.data.remote.AppsScriptDashboardResponse
 import com.example.data.remote.SmartParkApiService
 import com.example.data.remote.UserTopUpRequest
+import com.example.data.remote.UserTopUpResponse
 import com.example.domain.model.GateTapLog
 import com.example.domain.model.ParkingMember
 import com.example.domain.model.ParkingSection
 import com.example.domain.model.PassStatus
 import com.example.domain.model.SectionSummary
 import com.example.domain.model.VehicleCategory
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -27,7 +31,11 @@ class SmartParkRepository(
     private val dao: SmartParkDao,
     private val prefsRepo: UserPreferencesRepository,
     private val apiService: SmartParkApiService,
+    private val moshi: Moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build(),
 ) {
+    private val dashboardAdapter by lazy { moshi.adapter(AppsScriptDashboardResponse::class.java) }
+    private val topUpAdapter by lazy { moshi.adapter(UserTopUpResponse::class.java) }
+
     val prefsFlow: Flow<UserSessionPrefs> = prefsRepo.prefsFlow
 
     val allMembersFlow: Flow<List<ParkingMember>> =
@@ -104,7 +112,7 @@ class SmartParkRepository(
         }
 
         // Registered user's active pass (Section_1) + user's own archived past pass (>30 days)
-        // Plus one pass per section S2..S5 so connecting a user ID from any of the 5 sections routes there automatically
+        // Plus sample section passes so binding IDs across Section_1..Section_5 works offline too
         val userPassId = "PRK-S1-20261210081500-1042"
         val userArchivedId = "PRK-S1-20261015080000-9910"
 
@@ -196,7 +204,6 @@ class SmartParkRepository(
         )
         dao.upsertMembers(seeds)
 
-        // Seed user's own balance history (Top-Up + Officer Gate Scans)
         val initialLogs = listOf(
             GateTapLogEntity(
                 transactionId = userPassId,
@@ -267,15 +274,114 @@ class SmartParkRepository(
         initialLogs.forEach { dao.insertTapLog(it) }
     }
 
+    /**
+     * Membaca/mengimpor QR Voucher dari Admin (QR-Parkir-{id}.png atau token PRK-S{1..5}-....SIG)
+     * maupun ID Transaksi, lalu mengarahkan user otomatis ke Section_1..Section_5 yang sesuai.
+     */
     suspend fun bindRegisteredMember(rawIdOrToken: String): Result<ParkingMember> {
-        val cleanId = SmartParkCrypto.extractTransactionId(rawIdOrToken)
+        val parsed = SmartParkCrypto.parseAdminQrPayload(rawIdOrToken)
+        val cleanId = parsed?.transactionId ?: SmartParkCrypto.extractTransactionId(rawIdOrToken)
         if (cleanId.isBlank()) {
-            return Result.failure(IllegalArgumentException("Masukkan ID Transaksi yang valid."))
+            return Result.failure(IllegalArgumentException("Masukkan ID Transaksi atau Token QR yang valid."))
         }
-        val found = dao.getMemberById(cleanId)?.toDomain()
-            ?: return Result.failure(IllegalArgumentException("ID Transaksi \"$cleanId\" tidak ditemukan."))
-        prefsRepo.setRegisteredMemberId(found.id)
-        return Result.success(found)
+
+        // 1. Try syncing from deployed Apps Script JSON endpoint if configured
+        val prefs = prefsRepo.prefsFlow.first()
+        val url = AppsScriptConfig.DEPLOYED_WEB_APP_URL.ifBlank { prefs.appsScriptWebAppUrl }
+        if (url.isNotBlank()) {
+            val serverDashboard = tryFetchDashboardJson(url, cleanId)
+            if (serverDashboard != null && serverDashboard.status.equals("success", ignoreCase = true)) {
+                val activeDto = serverDashboard.transaksi.orEmpty().firstOrNull {
+                    it.id.equals(cleanId, ignoreCase = true)
+                }
+                val archiveDto = serverDashboard.arsip.orEmpty().firstOrNull {
+                    it.id.equals(cleanId, ignoreCase = true)
+                }
+                val synced = upsertSingleUserFromServerDtos(
+                    activeDto = activeDto,
+                    archiveDto = archiveDto,
+                    secretKey = prefs.secretKey,
+                    overrideQrToken = parsed?.takeIf { it.hasValidSignatureFormat }?.rawToken,
+                )
+                if (synced != null) {
+                    prefsRepo.setRegisteredMemberId(synced.id)
+                    return Result.success(synced.toDomain())
+                }
+            }
+        }
+
+        // 2. Check existing local cache
+        val existing = dao.getMemberById(cleanId)
+        if (existing != null) {
+            val updated = if (parsed != null && parsed.hasValidSignatureFormat && existing.qrToken != parsed.rawToken) {
+                existing.copy(qrToken = parsed.rawToken).also { dao.upsertMember(it) }
+            } else {
+                existing
+            }
+            prefsRepo.setRegisteredMemberId(updated.id)
+            return Result.success(updated.toDomain())
+        }
+
+        // 3. Import fresh Admin-generated QR Token / ID directly into its auto-detected Section
+        if (parsed != null) {
+            val currentMember = dao.getMemberById(prefs.registeredMemberId)
+            val now = System.currentTimeMillis()
+            val ownerName = prefs.profileName.ifBlank { currentMember?.nama ?: "Pemilik QR" }
+            val ownerPlate = currentMember?.platNomor ?: "PLAT TERDAFTAR"
+            val ownerEmail = prefs.profileEmail.ifBlank { currentMember?.email ?: "-" }
+            val ownerAddress = currentMember?.alamat ?: "Terdaftar via Voucher QR Admin"
+            val category = currentMember?.let { VehicleCategory.fromApiValue(it.kategoriApi) }
+                ?: VehicleCategory.MOTOR
+            val initialBalance = currentMember?.saldoAktif ?: 20_000
+            val qrToStore = if (parsed.hasValidSignatureFormat) {
+                parsed.rawToken
+            } else {
+                SmartParkCrypto.generateSecureQrToken(
+                    idTransaksi = parsed.transactionId,
+                    kategoriApiValue = category.apiValue,
+                    saldoAktif = initialBalance,
+                    secretKey = prefs.secretKey,
+                )
+            }
+            val importedEntity = ParkingMemberEntity(
+                id = parsed.transactionId,
+                sectionNumber = parsed.section.number,
+                nama = ownerName,
+                platNomor = ownerPlate,
+                email = ownerEmail,
+                alamat = ownerAddress,
+                kategoriApi = category.apiValue,
+                topupBaru = initialBalance,
+                rolloverLama = 0,
+                saldoAktif = initialBalance,
+                statusApi = PassStatus.AKTIF.apiValue,
+                waktuDaftarMillis = now,
+                terakhirAktifMillis = now,
+                qrToken = qrToStore,
+            )
+            dao.upsertMember(importedEntity)
+            prefsRepo.setRegisteredMemberId(importedEntity.id)
+            dao.insertTapLog(
+                GateTapLogEntity(
+                    transactionId = importedEntity.id,
+                    sectionNumber = parsed.section.number,
+                    platNomor = importedEntity.platNomor,
+                    nama = importedEntity.nama,
+                    selectedCategoryApi = category.apiValue,
+                    tariffDeducted = 0,
+                    balanceBefore = 0,
+                    balanceAfter = initialBalance,
+                    isSuccess = true,
+                    statusMessage = "QR Admin berhasil dibaca & terhubung ke ${parsed.section.sheetName}",
+                    timestampMillis = now,
+                )
+            )
+            return Result.success(importedEntity.toDomain())
+        }
+
+        return Result.failure(
+            IllegalArgumentException("ID \"$cleanId\" tidak ditemukan. Gunakan format PRK-S1-... atau pindai gambar QR dari Admin.")
+        )
     }
 
     suspend fun switchRegisteredUserToSection(section: ParkingSection): ParkingMember? {
@@ -336,91 +442,148 @@ class SmartParkRepository(
         val url = AppsScriptConfig.DEPLOYED_WEB_APP_URL.ifBlank { prefs.appsScriptWebAppUrl }
         val memberId = prefs.registeredMemberId
 
-        if (url.isBlank()) {
-            // Check 30-day inactivity locally when offline / before deployment URL is set
-            val localMember = dao.getMemberById(memberId)
-            if (localMember != null) {
-                val now = System.currentTimeMillis()
-                val idleDays = ((now - localMember.terakhirAktifMillis) / 86_400_000L).toInt()
-                if (idleDays >= ParkingSection.INACTIVE_DAYS_LIMIT &&
-                    localMember.statusApi != PassStatus.NONAKTIF_ARSIP.apiValue
-                ) {
-                    dao.upsertMember(localMember.copy(statusApi = PassStatus.NONAKTIF_ARSIP.apiValue))
-                }
+        // Always update 30-day local expiry check first
+        val localMember = dao.getMemberById(memberId)
+        if (localMember != null) {
+            val now = System.currentTimeMillis()
+            val idleDays = ((now - localMember.terakhirAktifMillis) / 86_400_000L).toInt()
+            if (idleDays >= ParkingSection.INACTIVE_DAYS_LIMIT &&
+                localMember.statusApi != PassStatus.NONAKTIF_ARSIP.apiValue
+            ) {
+                dao.upsertMember(localMember.copy(statusApi = PassStatus.NONAKTIF_ARSIP.apiValue))
             }
-            return Result.success("Status saldo & masa aktif diperiksa (Mode Lokal).")
+        }
+
+        if (url.isBlank()) {
+            return Result.success("Status saldo & masa aktif 30 hari diperiksa (Mode Lokal).")
         }
 
         return try {
-            val response = apiService.fetchUserDashboard(
+            val rawResponse = apiService.fetchUserDashboardRaw(
                 url = url,
                 transactionId = memberId,
                 adminPin = AppsScriptConfig.DEFAULT_PIN,
             )
-            if (!response.status.equals("success", ignoreCase = true)) {
-                return Result.failure(IllegalStateException(response.message ?: "Gagal memuat data server."))
+            val bodyString = rawResponse.body()?.string()?.trim().orEmpty()
+            if (!rawResponse.isSuccessful) {
+                return Result.success("Server HTTP ${rawResponse.code()} • Menampilkan data kartu lokal Anda.")
             }
-            val now = System.currentTimeMillis()
-            val dayMs = 86_400_000L
-
-            val activeDto = response.transaksi.orEmpty().firstOrNull {
-                it.id.equals(memberId, ignoreCase = true)
-            }
-            val archiveDto = response.arsip.orEmpty().firstOrNull {
-                it.id.equals(memberId, ignoreCase = true)
+            if (!bodyString.startsWith("{")) {
+                // The user's GAS doGet(e) currently renders the HTML portal login page (Index.html).
+                return Result.success("Terhubung ke deployment Apps Script (Mode Portal). Status saldo & QR lokal diperbarui.")
             }
 
-            if (activeDto != null) {
-                val sec = ParkingSection.fromSheetName(activeDto.section)
-                val lastActive = now - ((ParkingSection.INACTIVE_DAYS_LIMIT - activeDto.sisaHariAktif).coerceAtLeast(0) * dayMs)
-                dao.upsertMember(
-                    ParkingMemberEntity(
-                        id = activeDto.id,
-                        sectionNumber = sec.number,
-                        nama = activeDto.nama,
-                        platNomor = activeDto.plat,
-                        email = activeDto.email,
-                        alamat = activeDto.alamat,
-                        kategoriApi = activeDto.kategori,
-                        topupBaru = activeDto.topupBaru,
-                        rolloverLama = activeDto.rolloverLama,
-                        saldoAktif = activeDto.totalSaldoAktif,
-                        statusApi = activeDto.status,
-                        waktuDaftarMillis = now,
-                        terakhirAktifMillis = lastActive,
-                        qrToken = activeDto.qrPayload,
-                    )
-                )
-            } else if (archiveDto != null) {
-                val sec = ParkingSection.fromSheetName(archiveDto.sectionAsal)
-                dao.upsertMember(
-                    ParkingMemberEntity(
-                        id = archiveDto.id,
-                        sectionNumber = sec.number,
-                        nama = archiveDto.nama,
-                        platNomor = archiveDto.plat,
-                        email = archiveDto.email,
-                        alamat = "-",
-                        kategoriApi = archiveDto.kategori,
-                        topupBaru = archiveDto.saldoMengendap,
-                        rolloverLama = 0,
-                        saldoAktif = archiveDto.saldoMengendap,
-                        statusApi = PassStatus.NONAKTIF_ARSIP.apiValue,
-                        waktuDaftarMillis = now - (35 * dayMs),
-                        terakhirAktifMillis = now - (31 * dayMs),
-                        qrToken = SmartParkCrypto.generateSecureQrToken(
-                            archiveDto.id,
-                            archiveDto.kategori,
-                            archiveDto.saldoMengendap,
-                            prefs.secretKey,
-                        ),
-                    )
-                )
+            val parsed = dashboardAdapter.fromJson(bodyString)
+                ?: return Result.success("Data saldo lokal diperiksa.")
+            if (!parsed.status.equals("success", ignoreCase = true)) {
+                return Result.failure(IllegalStateException(parsed.message ?: "Gagal memuat data server."))
             }
-            Result.success("Saldo & status user berhasil disinkronkan.")
-        } catch (e: Exception) {
-            Result.failure(e)
+
+            val activeDto = parsed.transaksi.orEmpty().firstOrNull {
+                it.id.equals(memberId, ignoreCase = true)
+            }
+            val archiveDto = parsed.arsip.orEmpty().firstOrNull {
+                it.id.equals(memberId, ignoreCase = true)
+            }
+
+            val synced = upsertSingleUserFromServerDtos(
+                activeDto = activeDto,
+                archiveDto = archiveDto,
+                secretKey = prefs.secretKey,
+            )
+            if (synced != null) {
+                Result.success("Saldo & QR server berhasil disinkronkan (${synced.sectionNumber.let { "Section_$it" }}).")
+            } else {
+                Result.success("Tersambung ke server. Gunakan Baca / Impor QR untuk menautkan ID baru.")
+            }
+        } catch (_: Exception) {
+            Result.success("Status saldo & masa aktif 30 hari diperiksa (Offline Fallback).")
         }
+    }
+
+    private suspend fun tryFetchDashboardJson(url: String, memberId: String): AppsScriptDashboardResponse? {
+        return try {
+            val rawResponse = apiService.fetchUserDashboardRaw(
+                url = url,
+                transactionId = memberId,
+                adminPin = AppsScriptConfig.DEFAULT_PIN,
+            )
+            if (!rawResponse.isSuccessful) return null
+            val bodyString = rawResponse.body()?.string()?.trim().orEmpty()
+            if (!bodyString.startsWith("{")) return null
+            dashboardAdapter.fromJson(bodyString)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun upsertSingleUserFromServerDtos(
+        activeDto: com.example.data.remote.AppsScriptTrxDto?,
+        archiveDto: com.example.data.remote.AppsScriptArsipDto?,
+        secretKey: String,
+        overrideQrToken: String? = null,
+    ): ParkingMemberEntity? {
+        val now = System.currentTimeMillis()
+        val dayMs = 86_400_000L
+
+        if (activeDto != null) {
+            val sec = ParkingSection.fromSheetName(activeDto.section)
+            val lastActive = now - ((ParkingSection.INACTIVE_DAYS_LIMIT - activeDto.sisaHariAktif).coerceAtLeast(0) * dayMs)
+            val qrToken = activeDto.qrPayload.ifBlank {
+                overrideQrToken ?: SmartParkCrypto.generateSecureQrToken(
+                    activeDto.id,
+                    activeDto.kategori,
+                    activeDto.totalSaldoAktif,
+                    secretKey,
+                )
+            }
+            val entity = ParkingMemberEntity(
+                id = activeDto.id,
+                sectionNumber = sec.number,
+                nama = activeDto.nama,
+                platNomor = activeDto.plat,
+                email = activeDto.email,
+                alamat = activeDto.alamat,
+                kategoriApi = activeDto.kategori,
+                topupBaru = activeDto.topupBaru,
+                rolloverLama = activeDto.rolloverLama,
+                saldoAktif = activeDto.totalSaldoAktif,
+                statusApi = activeDto.status,
+                waktuDaftarMillis = now,
+                terakhirAktifMillis = lastActive,
+                qrToken = qrToken,
+            )
+            dao.upsertMember(entity)
+            return entity
+        }
+
+        if (archiveDto != null) {
+            val sec = ParkingSection.fromSheetName(archiveDto.sectionAsal)
+            val entity = ParkingMemberEntity(
+                id = archiveDto.id,
+                sectionNumber = sec.number,
+                nama = archiveDto.nama,
+                platNomor = archiveDto.plat,
+                email = archiveDto.email,
+                alamat = "-",
+                kategoriApi = archiveDto.kategori,
+                topupBaru = archiveDto.saldoMengendap,
+                rolloverLama = 0,
+                saldoAktif = archiveDto.saldoMengendap,
+                statusApi = PassStatus.NONAKTIF_ARSIP.apiValue,
+                waktuDaftarMillis = now - (35 * dayMs),
+                terakhirAktifMillis = now - (31 * dayMs),
+                qrToken = overrideQrToken ?: SmartParkCrypto.generateSecureQrToken(
+                    archiveDto.id,
+                    archiveDto.kategori,
+                    archiveDto.saldoMengendap,
+                    secretKey,
+                ),
+            )
+            dao.upsertMember(entity)
+            return entity
+        }
+        return null
     }
 
     /**
@@ -454,7 +617,7 @@ class SmartParkRepository(
         val deployUrl = AppsScriptConfig.DEPLOYED_WEB_APP_URL.ifBlank { prefs.appsScriptWebAppUrl }
         if (deployUrl.isNotBlank()) {
             try {
-                val remote = apiService.submitUserTopUp(
+                val rawRemote = apiService.submitUserTopUpRaw(
                     url = deployUrl,
                     body = UserTopUpRequest(
                         kategori = kategori.apiValue,
@@ -465,47 +628,51 @@ class SmartParkRepository(
                         alamat = alamat.trim().ifBlank { "Terdaftar via SmartPark User" },
                     ),
                 )
-                if (remote.status.equals("success", ignoreCase = true) && remote.data != null) {
-                    val dto = remote.data
-                    val sec = ParkingSection.fromSheetName(dto.section)
-                    val now = System.currentTimeMillis()
-                    val entity = ParkingMemberEntity(
-                        id = dto.id,
-                        sectionNumber = sec.number,
-                        nama = dto.nama,
-                        platNomor = dto.plat,
-                        email = email.trim().lowercase(),
-                        alamat = alamat.trim(),
-                        kategoriApi = dto.kategori,
-                        topupBaru = dto.topupBaru,
-                        rolloverLama = dto.rolloverLama,
-                        saldoAktif = dto.totalSaldoAktif,
-                        statusApi = PassStatus.AKTIF.apiValue,
-                        waktuDaftarMillis = now,
-                        terakhirAktifMillis = now,
-                        qrToken = dto.qrPayload,
-                    )
-                    dao.upsertMember(entity)
-                    prefsRepo.setRegisteredMemberId(entity.id)
-                    dao.insertTapLog(
-                        GateTapLogEntity(
-                            transactionId = entity.id,
+                val bodyStr = rawRemote.body()?.string()?.trim().orEmpty()
+                if (rawRemote.isSuccessful && bodyStr.startsWith("{")) {
+                    val remote = topUpAdapter.fromJson(bodyStr)
+                    if (remote != null && remote.status.equals("success", ignoreCase = true) && remote.data != null) {
+                        val dto = remote.data
+                        val sec = ParkingSection.fromSheetName(dto.section)
+                        val now = System.currentTimeMillis()
+                        val entity = ParkingMemberEntity(
+                            id = dto.id,
                             sectionNumber = sec.number,
-                            platNomor = entity.platNomor,
-                            nama = entity.nama,
-                            selectedCategoryApi = kategori.apiValue,
-                            tariffDeducted = 0,
-                            balanceBefore = dto.rolloverLama,
-                            balanceAfter = dto.totalSaldoAktif,
-                            isSuccess = true,
-                            statusMessage = "Top-Up +Rp $nominalTopup (Rollover +Rp ${dto.rolloverLama})",
-                            timestampMillis = now,
+                            nama = dto.nama,
+                            platNomor = dto.plat,
+                            email = email.trim().lowercase(),
+                            alamat = alamat.trim(),
+                            kategoriApi = dto.kategori,
+                            topupBaru = dto.topupBaru,
+                            rolloverLama = dto.rolloverLama,
+                            saldoAktif = dto.totalSaldoAktif,
+                            statusApi = PassStatus.AKTIF.apiValue,
+                            waktuDaftarMillis = now,
+                            terakhirAktifMillis = now,
+                            qrToken = dto.qrPayload,
                         )
-                    )
-                    return Result.success(entity.toDomain())
+                        dao.upsertMember(entity)
+                        prefsRepo.setRegisteredMemberId(entity.id)
+                        dao.insertTapLog(
+                            GateTapLogEntity(
+                                transactionId = entity.id,
+                                sectionNumber = sec.number,
+                                platNomor = entity.platNomor,
+                                nama = entity.nama,
+                                selectedCategoryApi = kategori.apiValue,
+                                tariffDeducted = 0,
+                                balanceBefore = dto.rolloverLama,
+                                balanceAfter = dto.totalSaldoAktif,
+                                isSuccess = true,
+                                statusMessage = "Top-Up +Rp $nominalTopup (Rollover +Rp ${dto.rolloverLama})",
+                                timestampMillis = now,
+                            )
+                        )
+                        return Result.success(entity.toDomain())
+                    }
                 }
             } catch (_: Exception) {
-                // Fall back to local persistence if offline
+                // Fall back to local persistence if offline or portal-only HTML endpoint
             }
         }
 

@@ -58,6 +58,7 @@ class SmartParkApplication : Application() {
             dao = db.smartParkDao(),
             prefsRepo = prefsRepo,
             apiService = apiService,
+            moshi = moshi,
         )
     }
 }

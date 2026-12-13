@@ -132,8 +132,8 @@ private val grabUserMenuItems = listOf(
     ),
     GrabFlexTileItem(
         action = GrabMenuAction.BIND_ID,
-        title = "Ganti ID",
-        subtitle = "ID Transaksi",
+        title = "Baca QR",
+        subtitle = "Impor / ID",
         icon = Icons.Filled.Badge,
         accent = Color(0xFF0D9488),
         testTag = "flex_menu_bind_id",

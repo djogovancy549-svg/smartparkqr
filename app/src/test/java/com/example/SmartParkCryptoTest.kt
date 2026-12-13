@@ -48,4 +48,20 @@ class SmartParkCryptoTest {
         assertEquals(5_000, VehicleCategory.MPV_WAGON.tariff)
         assertEquals(5_500, VehicleCategory.TRUCK_BUS.tariff)
     }
+
+    @Test
+    fun `parseAdminQrPayload resolves full Admin qrPayload and rejects invalid tokens`() {
+        val parsed = SmartParkCrypto.parseAdminQrPayload("prk-s4-20261213201500-4821.a1b2c3d4e5f60718")
+        assertTrue(parsed != null)
+        assertEquals("PRK-S4-20261213201500-4821", parsed?.transactionId)
+        assertEquals(ParkingSection.SECTION_4, parsed?.section)
+        assertEquals("A1B2C3D4E5F60718", parsed?.signatureHex)
+        assertTrue(parsed?.hasValidSignatureFormat == true)
+
+        val invalidSection = SmartParkCrypto.parseAdminQrPayload("PRK-S9-20261213-1111.A1B2C3D4E5F60718")
+        assertEquals(null, invalidSection)
+
+        val invalidSig = SmartParkCrypto.parseAdminQrPayload("PRK-S1-20261213-1111.NOT_HEX!")
+        assertEquals(null, invalidSig)
+    }
 }

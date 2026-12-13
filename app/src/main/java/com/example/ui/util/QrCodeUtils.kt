@@ -1,11 +1,21 @@
 package com.example.ui.util
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
 import com.google.zxing.EncodeHintType
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.GlobalHistogramBinarizer
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.text.NumberFormat
@@ -38,6 +48,63 @@ object QrCodeUtils {
             bitmap.asImageBitmap()
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /**
+     * Reads an Admin-issued QR PNG / screenshot selected via zero-permission PickVisualMedia.
+     */
+    fun decodeQrFromUri(context: Context, uri: Uri): String? {
+        return try {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, options)
+            }
+            val maxDim = maxOf(options.outWidth, options.outHeight)
+            var sampleSize = 1
+            while (maxDim / sampleSize > 1200) {
+                sampleSize *= 2
+            }
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOptions)
+            } ?: return null
+            decodeQrFromBitmap(decoded)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun decodeQrFromBitmap(source: Bitmap): String? {
+        // Composite onto opaque white so transparent PNG QR codes decode cleanly
+        val safeBitmap = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        Canvas(safeBitmap).apply {
+            drawColor(Color.WHITE)
+            drawBitmap(source, 0f, 0f, null)
+        }
+
+        val width = safeBitmap.width
+        val height = safeBitmap.height
+        val pixels = IntArray(width * height)
+        safeBitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+
+        val luminance = RGBLuminanceSource(width, height, pixels)
+        val hints = mapOf(
+            DecodeHintType.TRY_HARDER to true,
+            DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+        )
+        val reader = QRCodeReader()
+        return try {
+            reader.decode(BinaryBitmap(HybridBinarizer(luminance)), hints).text
+        } catch (_: Exception) {
+            try {
+                reader.decode(BinaryBitmap(GlobalHistogramBinarizer(luminance)), hints).text
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 }
