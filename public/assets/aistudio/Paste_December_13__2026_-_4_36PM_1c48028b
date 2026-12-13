@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartPark Admin - 5 Section & Cold-Storage Archive</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f1f5f9; }
+    .slide-item { transition: opacity 0.8s ease-in-out, transform 6s ease-out; }
+    .slide-active { opacity: 1; z-index: 10; transform: scale(1.03); }
+    .slide-inactive { opacity: 0; z-index: 0; transform: scale(1); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+    @media print {
+      body * { visibility: hidden; }
+      #printable-qr-area, #printable-qr-area * { visibility: visible; }
+      #printable-qr-area {
+        position: fixed; left: 50%; top: 20px; transform: translateX(-50%);
+        width: 340px; border: 2px dashed #000; padding: 20px; background: white;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased flex h-screen overflow-hidden">
+
+  <!-- SIDEBAR NAVIGATION -->
+  <aside class="w-64 bg-slate-900 text-white flex flex-col justify-between hidden md:flex shadow-2xl z-30">
+    <div>
+      <div class="p-6 flex items-center gap-3 border-b border-slate-800">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+          <i class="fa-solid fa-square-parking text-white text-xl"></i>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-lg tracking-tight leading-none">SmartPark<span class="text-cyan-400">.QR</span></h1>
+          <p class="text-[11px] text-slate-400 mt-1">5-Section + Cold Archive</p>
+        </div>
+      </div>
+
+      <nav class="p-4 space-y-1.5 mt-2">
+        <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Menu Utama</p>
+        
+        <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl bg-slate-800 text-white font-semibold text-sm transition-all">
+          <span class="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center">
+            <i class="fa-solid fa-chart-pie"></i>
+          </span>
+          <span>Dashboard & Section</span>
+        </button>
+
+        <button onclick="switchTab('pos')" id="nav-pos" class="nav-btn w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-slate-400 hover:bg-slate-800/60 hover:text-white font-medium text-sm transition-all">
+          <span class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+            <i class="fa-solid fa-wallet"></i>
+          </span>
+          <span>Top-Up Saldo QR</span>
+        </button>
+
+        <button onclick="switchTab('riwayat')" id="nav-riwayat" class="nav-btn w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-slate-400 hover:bg-slate-800/60 hover:text-white font-medium text-sm transition-all">
+          <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
+            <i class="fa-solid fa-shield-halved"></i>
+          </span>
+          <span>Data Aktif & PIN</span>
+        </button>
+
+        <button onclick="switchTab('arsip')" id="nav-arsip" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-slate-400 hover:bg-slate-800/60 hover:text-white font-medium text-sm transition-all">
+          <div class="flex items-center gap-3.5">
+            <span class="w-8 h-8 rounded-lg bg-orange-500/20 text-orange-400 flex items-center justify-center">
+              <i class="fa-solid fa-box-archive"></i>
+            </span>
+            <span>Arsip & Reaktivasi</span>
+          </div>
+          <span id="badge-arsip-count" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300">0</span>
+        </button>
+
+        <button onclick="switchTab('tarif')" id="nav-tarif" class="nav-btn w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-slate-400 hover:bg-slate-800/60 hover:text-white font-medium text-sm transition-all">
+          <span class="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center">
+            <i class="fa-solid fa-tags"></i>
+          </span>
+          <span>Aturan & Tarif</span>
+        </button>
+
+        <button onclick="loadData(true)" class="w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-slate-400 hover:bg-slate-800/60 hover:text-white font-medium text-sm transition-all">
+          <span class="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center">
+            <i class="fa-solid fa-arrows-rotate" id="sync-icon"></i>
+          </span>
+          <span>Sinkronisasi Server</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="p-4 border-t border-slate-800 space-y-2">
+      <div id="sidebar-security-badge" class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5 flex items-center justify-between text-xs">
+        <span class="text-amber-300 font-semibold flex items-center gap-1.5">
+          <i class="fa-solid fa-lock"></i> Data Terkunci
+        </span>
+        <button onclick="openPinModal()" class="text-[11px] bg-amber-500 text-slate-950 font-bold px-2 py-0.5 rounded hover:bg-amber-400 transition">Buka</button>
+      </div>
+
+      <div class="bg-slate-800/70 rounded-xl p-3 flex items-center gap-3">
+        <div class="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center font-bold text-sm">KP</div>
+        <div class="overflow-hidden">
+          <p class="text-xs font-bold text-white truncate">Admin Kantor Pusat</p>
+          <p class="text-[11px] text-emerald-400 flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Cold-Archive 30d
+          </p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT AREA -->
+  <div class="flex-1 flex flex-col h-screen overflow-hidden">
+    
+    <!-- Mobile Header -->
+    <header class="md:hidden bg-slate-900 text-white p-4 flex items-center justify-between shadow-md z-20">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-indigo-500 flex items-center justify-center">
+          <i class="fa-solid fa-square-parking text-white"></i>
+        </div>
+        <span class="font-bold text-base">SmartPark.QR</span>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="switchTab('dashboard')" class="p-2 rounded-lg bg-slate-800 text-sky-400"><i class="fa-solid fa-chart-pie"></i></button>
+        <button onclick="switchTab('pos')" class="p-2 rounded-lg bg-slate-800 text-emerald-400"><i class="fa-solid fa-wallet"></i></button>
+        <button onclick="switchTab('arsip')" class="p-2 rounded-lg bg-slate-800 text-orange-400"><i class="fa-solid fa-box-archive"></i></button>
+      </div>
+    </header>
+
+    <!-- Scrollable Workspace -->
+    <main class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6">
+
+      <!-- HERO BANNER 5 SLIDE UNSPLASH -->
+      <div class="relative w-full h-52 md:h-60 rounded-2xl overflow-hidden shadow-lg bg-slate-900 group">
+        <div id="banner-slides" class="w-full h-full relative">
+          <div class="slide-item slide-active absolute inset-0">
+            <img src="https://images.unsplash.com/photo-1506521781263-d8422e82f27a?auto=format&fit=crop&w=1400&q=80" alt="Modern Parking" class="w-full h-full object-cover opacity-55">
+          </div>
+          <div class="slide-item slide-inactive absolute inset-0">
+            <img src="https://images.unsplash.com/photo-1573348722427-f1d6819fdf98?auto=format&fit=crop&w=1400&q=80" alt="Smart Parking Lot" class="w-full h-full object-cover opacity-55">
+          </div>
+          <div class="slide-item slide-inactive absolute inset-0">
+            <img src="https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=1400&q=80" alt="Motorcycle Parking" class="w-full h-full object-cover opacity-55">
+          </div>
+          <div class="slide-item slide-inactive absolute inset-0">
+            <img src="https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&w=1400&q=80" alt="MPV Car" class="w-full h-full object-cover opacity-55">
+          </div>
+          <div class="slide-item slide-inactive absolute inset-0">
+            <img src="https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?auto=format&fit=crop&w=1400&q=80" alt="Commercial Truck & Bus" class="w-full h-full object-cover opacity-55">
+          </div>
+        </div>
+
+        <div class="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-900/60 to-transparent z-20 flex flex-col justify-center px-6 md:px-10">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/30 text-cyan-300 text-xs font-semibold w-fit mb-2.5">
+            <i class="fa-solid fa-server"></i> 5 Section Aktif + Cold-Storage Arsip 30 Hari
+          </span>
+          <h2 id="banner-title" class="text-2xl md:text-3xl font-extrabold text-white tracking-tight max-w-xl">
+            Sistem Top-Up Saldo Parkir QR Berperforma Tinggi
+          </h2>
+          <p id="banner-subtitle" class="text-slate-300 text-xs md:text-sm mt-1.5 max-w-lg">
+            Akun tidak aktif selama 1 bulan otomatis dipindahkan ke Arsip Sementara agar server selalu ringan.
+          </p>
+          <div class="mt-4 flex flex-wrap items-center gap-3">
+            <button onclick="switchTab('pos')" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs md:text-sm shadow-lg shadow-emerald-500/30 transition flex items-center gap-2">
+              <i class="fa-solid fa-plus"></i> Isi Saldo & Buat QR
+            </button>
+            <button onclick="switchTab('arsip')" class="px-4 py-2 rounded-xl bg-orange-500/90 hover:bg-orange-600 text-white font-bold text-xs md:text-sm shadow-lg transition flex items-center gap-2">
+              <i class="fa-solid fa-user-check"></i> Reaktivasi ID Pusat
+            </button>
+          </div>
+        </div>
+
+        <button onclick="prevSlide()" class="absolute left-3 top-1/2 -translate-y-1/2 z-30 w-8 h-8 rounded-full bg-black/40 hover:bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+          <i class="fa-solid fa-chevron-left text-xs"></i>
+        </button>
+        <button onclick="nextSlide()" class="absolute right-3 top-1/2 -translate-y-1/2 z-30 w-8 h-8 rounded-full bg-black/40 hover:bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+          <i class="fa-solid fa-chevron-right text-xs"></i>
+        </button>
+        <div id="banner-dots" class="absolute bottom-3 right-6 z-30 flex gap-1.5"></div>
+      </div>
+
+      <!-- TAB 1: DASHBOARD & MONITOR 5 SECTION -->
+      <section id="tab-dashboard" class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="text-xl font-bold text-slate-900">Dashboard Penjualan & Kesehatan Server</h3>
+            <p class="text-xs text-slate-500">Pemisahan otomatis akun pasif (> 30 hari) menjaga beban database tetap ringan</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="triggerManualArchive()" id="btn-run-archive" class="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow transition flex items-center gap-2">
+              <i class="fa-solid fa-broom"></i> Arsipkan Akun Pasif (>30 Hari)
+            </button>
+            <span id="last-updated" class="text-xs font-medium text-slate-500 bg-white px-3 py-2 rounded-xl border border-slate-200">
+              Memuat...
+            </span>
+          </div>
+        </div>
+
+        <!-- 4 Kartu KPI Utama -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Pendapatan Aktif</span>
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-sack-dollar"></i>
+              </div>
+            </div>
+            <p id="kpi-pendapatan" class="text-2xl font-extrabold text-slate-900 mt-3">Rp 0</p>
+            <p class="text-xs text-emerald-600 font-medium mt-1">Dari 5 Section aktif</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Saldo Aktif Beredar</span>
+              <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-wallet"></i>
+              </div>
+            </div>
+            <p id="kpi-saldo-beredar" class="text-2xl font-extrabold text-slate-900 mt-3">Rp 0</p>
+            <p class="text-xs text-sky-600 font-medium mt-1">Termasuk sisa rollover</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Beban Server (5 Section)</span>
+              <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-server"></i>
+              </div>
+            </div>
+            <p id="kpi-transaksi" class="text-2xl font-extrabold text-slate-900 mt-3">0 <span class="text-sm font-semibold text-slate-400">/ 5.000</span></p>
+            <p class="text-xs text-indigo-600 font-medium mt-1">Kapasitas aktif tersedia</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm cursor-pointer hover:border-orange-400 transition" onclick="switchTab('arsip')">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Arsip Sementara (>30h)</span>
+              <div class="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-box-archive"></i>
+              </div>
+            </div>
+            <p id="kpi-arsip" class="text-2xl font-extrabold text-orange-600 mt-3">0 <span class="text-sm font-semibold text-slate-400">Akun</span></p>
+            <p class="text-xs text-orange-600 font-medium mt-1">Nonaktif • Butuh aktivasi pusat</p>
+          </div>
+        </div>
+
+        <!-- Monitor Kapasitas 5 Section Sheet -->
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <h4 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+              <i class="fa-solid fa-layer-group text-indigo-600"></i> Distribusi Kapasitas 5 Section Aktif (1.000 Baris / Section)
+            </h4>
+            <span class="text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2.5 py-0.5 rounded-full">Auto-Offload 30 Hari Aktif</span>
+          </div>
+          <div id="section-bars-container" class="grid grid-cols-1 sm:grid-cols-5 gap-3"></div>
+        </div>
+
+        <!-- Breakdown Kategori Kendaraan -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div class="bg-white rounded-2xl p-5 border-l-4 border-cyan-500 shadow-sm flex items-center justify-between">
+            <div>
+              <span class="text-xs font-bold text-cyan-600 bg-cyan-50 px-2.5 py-1 rounded-md">Potong Rp 1.000 / Tap</span>
+              <h4 class="text-base font-bold text-slate-800 mt-2">Motor (Roda 2)</h4>
+              <p id="stat-motor-trx" class="text-xs text-slate-500 mt-0.5">0 Transaksi Aktif</p>
+              <p id="stat-motor-rp" class="text-lg font-extrabold text-slate-900 mt-2">Rp 0</p>
+            </div>
+            <div class="w-14 h-14 rounded-2xl bg-cyan-50 text-cyan-600 flex items-center justify-center text-2xl">
+              <i class="fa-solid fa-motorcycle"></i>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border-l-4 border-indigo-500 shadow-sm flex items-center justify-between">
+            <div>
+              <span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-md">Potong Rp 5.000 / Tap</span>
+              <h4 class="text-base font-bold text-slate-800 mt-2">Kendaraan MPV / Wagon</h4>
+              <p id="stat-mpv-trx" class="text-xs text-slate-500 mt-0.5">0 Transaksi Aktif</p>
+              <p id="stat-mpv-rp" class="text-lg font-extrabold text-slate-900 mt-2">Rp 0</p>
+            </div>
+            <div class="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-2xl">
+              <i class="fa-solid fa-car-side"></i>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border-l-4 border-rose-500 shadow-sm flex items-center justify-between">
+            <div>
+              <span class="text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-md">Potong Rp 5.500 / Tap</span>
+              <h4 class="text-base font-bold text-slate-800 mt-2">Truck, Tronton & Bus</h4>
+              <p id="stat-truck-trx" class="text-xs text-slate-500 mt-0.5">0 Transaksi Aktif</p>
+              <p id="stat-truck-rp" class="text-lg font-extrabold text-slate-900 mt-2">Rp 0</p>
+            </div>
+            <div class="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-2xl">
+              <i class="fa-solid fa-truck-moving"></i>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: TOP-UP SALDO PARKIR QR -->
+      <section id="tab-pos" class="hidden space-y-6">
+        <div>
+          <h3 class="text-xl font-bold text-slate-900">Pembelian / Isi Ulang Saldo Parkir QR</h3>
+          <p class="text-xs text-slate-500">Batas pembelian Rp 20.000 s/d Rp 100.000. Masa aktif 30 hari sejak transaksi/pemakaian terakhir.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+            <form id="form-jual-saldo" onsubmit="handleFormSubmit(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">1. Pilih Kategori Kendaraan</label>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label class="cursor-pointer">
+                    <input type="radio" name="kategori" value="Motor" data-tarif="1000" class="peer sr-only" checked onchange="hitungEstimasi()">
+                    <div class="p-3.5 rounded-xl border-2 border-slate-200 peer-checked:border-cyan-500 peer-checked:bg-cyan-50/50 transition text-center">
+                      <i class="fa-solid fa-motorcycle text-xl text-cyan-600 mb-1"></i>
+                      <p class="font-bold text-xs text-slate-800">Motor</p>
+                      <p class="text-[11px] font-extrabold text-cyan-700">Tarif Rp 1.000</p>
+                    </div>
+                  </label>
+
+                  <label class="cursor-pointer">
+                    <input type="radio" name="kategori" value="MPV/Wagon" data-tarif="5000" class="peer sr-only" onchange="hitungEstimasi()">
+                    <div class="p-3.5 rounded-xl border-2 border-slate-200 peer-checked:border-indigo-500 peer-checked:bg-indigo-50/50 transition text-center">
+                      <i class="fa-solid fa-car-side text-xl text-indigo-600 mb-1"></i>
+                      <p class="font-bold text-xs text-slate-800">MPV / Wagon</p>
+                      <p class="text-[11px] font-extrabold text-indigo-700">Tarif Rp 5.000</p>
+                    </div>
+                  </label>
+
+                  <label class="cursor-pointer">
+                    <input type="radio" name="kategori" value="Truck/Tronton/Bus" data-tarif="5500" class="peer sr-only" onchange="hitungEstimasi()">
+                    <div class="p-3.5 rounded-xl border-2 border-slate-200 peer-checked:border-rose-500 peer-checked:bg-rose-50/50 transition text-center">
+                      <i class="fa-solid fa-truck-moving text-xl text-rose-600 mb-1"></i>
+                      <p class="font-bold text-xs text-slate-800">Truck / Bus</p>
+                      <p class="text-[11px] font-extrabold text-rose-700">Tarif Rp 5.500</p>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div class="pt-1 border-t border-slate-100">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2 flex items-center justify-between">
+                  <span>2. Identitas Pemilik (Terenkripsi PIN)</span>
+                  <span class="text-[10px] font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">Auto-Cek Sisa Saldo Plat</span>
+                </label>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nama Sesuai KTP *</label>
+                    <input type="text" id="input-nama" required placeholder="Contoh: Budi Santoso" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs outline-none">
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Plat Nomor Kendaraan *</label>
+                    <input type="text" id="input-plat" required placeholder="Contoh: DK 1234 AB" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-bold uppercase outline-none">
+                  </div>
+                </div>
+
+                <div class="mt-2.5">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Alamat Email Aktif *</label>
+                  <input type="email" id="input-email" required placeholder="Contoh: budi.santoso@email.com" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs outline-none">
+                </div>
+
+                <div class="mt-2.5">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Alamat Lengkap Sesuai KTP *</label>
+                  <textarea id="input-alamat" required rows="2" placeholder="Jl. Merdeka No. 45, RT 02/RW 05..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs outline-none"></textarea>
+                </div>
+              </div>
+
+              <div class="pt-1 border-t border-slate-100">
+                <div class="flex justify-between items-center mb-2">
+                  <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">3. Nominal Pembelian Saldo (Rp)</label>
+                  <span class="text-[11px] font-bold text-rose-600">Min Rp 20.000 • Maks Rp 100.000</span>
+                </div>
+                
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center font-bold text-slate-500 text-sm">Rp</span>
+                  <input type="number" id="input-nominal" value="20000" min="20000" max="100000" step="500" required oninput="hitungEstimasi()" class="w-full pl-10 pr-4 py-2.5 rounded-xl border-2 border-slate-300 focus:border-emerald-500 font-extrabold text-base text-slate-900 outline-none">
+                </div>
+
+                <div class="grid grid-cols-4 gap-2 mt-2.5">
+                  <button type="button" onclick="setNominal(20000)" class="py-2 rounded-lg bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-xs font-bold text-slate-700 transition">Rp 20.000</button>
+                  <button type="button" onclick="setNominal(50000)" class="py-2 rounded-lg bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-xs font-bold text-slate-700 transition">Rp 50.000</button>
+                  <button type="button" onclick="setNominal(75000)" class="py-2 rounded-lg bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-xs font-bold text-slate-700 transition">Rp 75.000</button>
+                  <button type="button" onclick="setNominal(100000)" class="py-2 rounded-lg bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-xs font-bold text-slate-700 transition">Rp 100.000</button>
+                </div>
+              </div>
+
+              <div class="bg-slate-900 text-white rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                  <p class="text-xs text-slate-400">Estimasi Kuota dari Top-Up Ini</p>
+                  <p id="display-estimasi" class="text-xs text-cyan-400 font-bold mt-0.5">20x Parkir Motor (Sisa Rp 0)</p>
+                  <p class="text-[10px] text-amber-300 mt-0.5">* Wajib digunakan minimal 1x dalam 30 hari agar tidak masuk arsip</p>
+                </div>
+                <div class="text-right">
+                  <p id="display-total" class="text-2xl font-extrabold text-emerald-400">Rp 20.000</p>
+                </div>
+              </div>
+
+              <button type="submit" id="btn-submit-trx" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-700 hover:to-cyan-700 text-white font-bold text-sm shadow-lg shadow-indigo-500/30 transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-qrcode"></i> Proses Top-Up & Generate QR Code
+              </button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-5">
+            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col items-center justify-center text-center h-full">
+              <div id="qr-empty-state" class="py-12 space-y-3">
+                <div class="w-20 h-20 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-4xl mx-auto">
+                  <i class="fa-solid fa-qrcode"></i>
+                </div>
+                <h4 class="font-bold text-slate-700">Voucher Saldo QR Siap</h4>
+                <p class="text-xs text-slate-500 max-w-xs mx-auto">Simpan ID Transaksi pada struk QR. Jika akun nonaktif setelah 30 hari tidak dipakai, ID ini digunakan untuk reaktivasi di Kantor Pusat.</p>
+              </div>
+
+              <div id="qr-result-state" class="hidden w-full space-y-4">
+                <div id="printable-qr-area" class="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-5 flex flex-col items-center">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[10px] font-extrabold uppercase tracking-widest text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full">SALDO PARKIR QR</span>
+                    <span id="res-section" class="text-[10px] font-bold text-slate-600 bg-slate-200 px-2 py-0.5 rounded-full">Section_1</span>
+                  </div>
+                  <h4 id="res-kategori" class="font-extrabold text-base text-slate-900 mt-1.5">MOTOR</h4>
+                  <p id="res-id" class="text-[11px] font-mono font-bold text-slate-700 mb-3">PRK-000000</p>
+                  
+                  <div id="qrcode-container" class="p-3 bg-white rounded-xl shadow-sm border border-slate-200"></div>
+                  
+                  <div class="mt-3 w-full border-t border-slate-200 pt-3 text-xs space-y-1 text-left">
+                    <div class="flex justify-between">
+                      <span class="text-slate-500">Pemilik:</span>
+                      <span id="res-nama" class="font-bold text-slate-800">-</span>
+                    </div>
+                    <div class="flex justify-between">
+                      <span class="text-slate-500">Plat Nomor:</span>
+                      <span id="res-plat" class="font-extrabold text-indigo-700">-</span>
+                    </div>
+                    <div class="flex justify-between">
+                      <span class="text-slate-500">Top-Up Baru:</span>
+                      <span id="res-topup" class="font-semibold text-slate-800">Rp 0</span>
+                    </div>
+                    <div class="flex justify-between">
+                      <span class="text-slate-500">Sisa Saldo Lama:</span>
+                      <span id="res-rollover" class="font-bold text-amber-600">+ Rp 0</span>
+                    </div>
+                    <div class="flex justify-between border-t border-slate-200 pt-1 mt-1">
+                      <span class="font-bold text-slate-700">Total Saldo Aktif:</span>
+                      <span id="res-total-saldo" class="font-extrabold text-emerald-600 text-sm">Rp 0</span>
+                    </div>
+                    <div class="flex justify-between">
+                      <span class="text-slate-500">Dapat Digunakan:</span>
+                      <span id="res-estimasi-tap" class="font-bold text-slate-800">0x Masuk</span>
+                    </div>
+                  </div>
+                  <p class="text-[9px] text-slate-400 mt-2 text-center">Simpan ID Transaksi di atas. Jika tidak dipakai >30 hari, aktifkan kembali di Kantor Pusat.</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                  <button onclick="downloadQR()" class="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs flex items-center justify-center gap-2 transition">
+                    <i class="fa-solid fa-download"></i> Unduh PNG
+                  </button>
+                  <button onclick="window.print()" class="py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center justify-center gap-2 transition">
+                    <i class="fa-solid fa-print"></i> Cetak Struk
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: DATA AKTIF 5 SECTION & DEKRIPSI PIN -->
+      <section id="tab-riwayat" class="hidden space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <span>Database Aktif (5 Section)</span>
+              <span id="vault-status-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                <i class="fa-solid fa-lock"></i> Mode Tersamarkan
+              </span>
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">Menampilkan akun aktif (&lt; 30 hari). Masukkan PIN Admin untuk mendekripsi data pribadi.</p>
+          </div>
+          
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-unlock-vault" onclick="openPinModal()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow transition flex items-center gap-2">
+              <i class="fa-solid fa-key"></i> Buka Data Asli (PIN)
+            </button>
+            <button id="btn-lock-vault" onclick="lockVault()" class="hidden px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs shadow transition flex items-center gap-2">
+              <i class="fa-solid fa-lock"></i> Kunci Kembali
+            </button>
+
+            <div class="relative w-full sm:w-56">
+              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                <i class="fa-solid fa-magnifying-glass text-xs"></i>
+              </span>
+              <input type="text" id="search-trx" onkeyup="filterTable()" placeholder="Cari Section, ID, Plat..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-indigo-500 bg-slate-50">
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-3.5 px-4">Section & ID</th>
+                  <th class="py-3.5 px-4">Nama & Email</th>
+                  <th class="py-3.5 px-4">Plat & Kategori</th>
+                  <th class="py-3.5 px-4 text-center">Sisa Masa Aktif</th>
+                  <th class="py-3.5 px-4 text-right">Saldo Aktif</th>
+                  <th class="py-3.5 px-4 text-center">QR</th>
+                </tr>
+              </thead>
+              <tbody id="table-transaksi-body" class="divide-y divide-slate-100 text-xs">
+                <tr><td colspan="6" class="py-8 text-center text-slate-400">Memuat data aktif...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: ARSIP SEMENTARA & REAKTIVASI KANTOR PUSAT -->
+      <section id="tab-arsip" class="hidden space-y-6">
+        <!-- Form Reaktivasi Kantor Pusat -->
+        <div class="bg-gradient-to-r from-slate-900 to-slate-800 text-white rounded-2xl p-6 shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div class="space-y-1.5 max-w-xl">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300 text-[11px] font-bold">
+              <i class="fa-solid fa-building-shield"></i> Loket Layanan Kantor Pusat
+            </span>
+            <h3 class="text-xl font-extrabold">Reaktivasi Akun Nonaktif (&gt; 1 Bulan Tidak Dipakai)</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Pendaftar yang tidak menggunakan saldonya selama 30 hari otomatis dipindahkan ke sheet <strong>Arsip_Sementara</strong> untuk meringankan beban server. Masukkan <strong>ID Transaksi</strong> yang dibawa pendaftar untuk mengaktifkan kembali saldonya.
+            </p>
+          </div>
+
+          <form onsubmit="handleReaktivasiSubmit(event)" class="flex flex-col sm:flex-row gap-2.5 w-full lg:w-auto">
+            <input type="text" id="input-reaktivasi-id" required placeholder="Contoh: PRK-S1-20261213-8079" class="px-4 py-3 rounded-xl bg-white text-slate-900 font-mono font-bold text-xs w-full sm:w-64 outline-none focus:ring-2 focus:ring-orange-400 uppercase">
+            <button type="submit" id="btn-reaktivasi" class="px-5 py-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-slate-950 font-extrabold text-xs shadow-lg transition flex items-center justify-center gap-2 whitespace-nowrap">
+              <i class="fa-solid fa-user-check"></i> Aktifkan Kembali
+            </button>
+          </form>
+        </div>
+
+        <!-- Tabel Daftar Akun di Sheet Arsip_Sementara -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h4 class="font-bold text-sm text-slate-800">Daftar Akun di Sheet <code class="text-orange-600">Arsip_Sementara</code></h4>
+              <p class="text-[11px] text-slate-500">Klik tombol "Aktifkan" pada baris jika pendaftar hadir membawa ID Transaksinya.</p>
+            </div>
+            <button onclick="triggerManualArchive()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-orange-100 hover:text-orange-700 text-slate-700 font-bold text-xs transition">
+              <i class="fa-solid fa-rotate"></i> Cek & Arsipkan Sekarang
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-orange-50/60 border-b border-orange-100 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  <th class="py-3.5 px-4">ID Transaksi (Kunci Reaktivasi)</th>
+                  <th class="py-3.5 px-4">Nama & Email</th>
+                  <th class="py-3.5 px-4">Plat & Kategori</th>
+                  <th class="py-3.5 px-4">Waktu Diarsipkan</th>
+                  <th class="py-3.5 px-4 text-right">Saldo Mengendap</th>
+                  <th class="py-3.5 px-4 text-center">Aksi Kantor Pusat</th>
+                </tr>
+              </thead>
+              <tbody id="table-arsip-body" class="divide-y divide-slate-100 text-xs">
+                <tr><td colspan="6" class="py-8 text-center text-slate-400">Tidak ada akun di Arsip Sementara.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: ATURAN & TARIF -->
+      <section id="tab-tarif" class="hidden space-y-5">
+        <div>
+          <h3 class="text-xl font-bold text-slate-900">Aturan Saldo, Pengarsipan 30 Hari & Tarif Resmi</h3>
+          <p class="text-xs text-slate-500">Standar operasional sistem parkir untuk menjaga kestabilan server dan keamanan saldo pelanggan.</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-2">
+            <div class="w-12 h-12 rounded-xl bg-cyan-100 text-cyan-600 flex items-center justify-center text-2xl">
+              <i class="fa-solid fa-motorcycle"></i>
+            </div>
+            <h4 class="text-lg font-bold text-slate-900">Motor</h4>
+            <p class="text-2xl font-extrabold text-cyan-600">Rp 1.000 <span class="text-xs font-normal text-slate-500">/ tap</span></p>
+            <p class="text-xs text-slate-500">Top-up minimal Rp 20.000 s/d maksimal Rp 100.000.</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-2">
+            <div class="w-12 h-12 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-2xl">
+              <i class="fa-solid fa-car-side"></i>
+            </div>
+            <h4 class="text-lg font-bold text-slate-900">MPV / Wagon</h4>
+            <p class="text-2xl font-extrabold text-indigo-600">Rp 5.000 <span class="text-xs font-normal text-slate-500">/ tap</span></p>
+            <p class="text-xs text-slate-500">Sisa saldo di bawah Rp 5.000 wajib diisi ulang dan terakumulasi otomatis.</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-2">
+            <div class="w-12 h-12 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl">
+              <i class="fa-solid fa-truck-moving"></i>
+            </div>
+            <h4 class="text-lg font-bold text-slate-900">Truck, Tronton & Bus</h4>
+            <p class="text-2xl font-extrabold text-rose-600">Rp 5.500 <span class="text-xs font-normal text-slate-500">/ tap</span></p>
+            <p class="text-xs text-slate-500">Akun tidak dipakai selama 1 bulan penuh (30 hari) dipindahkan ke Arsip Sementara.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- MODAL INPUT PIN ADMIN -->
+  <div id="modal-pin" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-6 text-center space-y-4 shadow-2xl">
+      <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-xl mx-auto">
+        <i class="fa-solid fa-key"></i>
+      </div>
+      <div>
+        <h4 class="font-bold text-slate-900 text-base">Otorisasi PIN Admin</h4>
+        <p class="text-xs text-slate-500 mt-1">Masukkan PIN dari Script Properties untuk mendekripsi identitas pelanggan.</p>
+      </div>
+      <form onsubmit="submitPinUnlock(event)" class="space-y-3">
+        <input type="password" id="input-admin-pin" required placeholder="Masukkan PIN..." class="w-full text-center tracking-widest font-extrabold text-lg py-2.5 px-4 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 outline-none">
+        <p id="pin-error-msg" class="text-xs text-rose-600 font-semibold hidden">PIN tidak valid!</p>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button type="button" onclick="closePinModal()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">Batal</button>
+          <button type="submit" id="btn-verify-pin" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs">Dekripsi Data</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL PREVIEW QR -->
+  <div id="modal-qr" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+        <h4 class="font-bold text-slate-800 text-sm">Detail Voucher Saldo QR</h4>
+        <button onclick="closeModalQR()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="modal-qr-box" class="flex justify-center p-3 bg-slate-50 rounded-xl border border-slate-200"></div>
+      <div class="text-xs space-y-1.5 text-left bg-slate-50 p-3.5 rounded-xl">
+        <p><span class="text-slate-500">Lokasi Sheet:</span> <strong id="m-sec" class="text-indigo-600"></strong></p>
+        <p><span class="text-slate-500">ID:</span> <strong id="m-id" class="font-mono"></strong></p>
+        <p><span class="text-slate-500">Nama:</span> <strong id="m-nama"></strong></p>
+        <p><span class="text-slate-500">Plat Nomor:</span> <strong id="m-plat" class="text-indigo-700"></strong></p>
+        <p><span class="text-slate-500">Saldo Aktif:</span> <strong id="m-saldo" class="text-emerald-600"></strong></p>
+        <p><span class="text-slate-500">Sisa Masa Aktif:</span> <strong id="m-aktif" class="text-amber-600"></strong></p>
+      </div>
+      <button onclick="closeModalQR()" class="w-full py-2.5 rounded-xl bg-slate-900 text-white font-semibold text-xs">Tutup</button>
+    </div>
+  </div>
+
+  <script>
+    // 1. BANNER SLIDER
+    const slideCaptions = [
+      { title: "Sistem Top-Up Saldo Parkir QR Berperforma Tinggi", sub: "Akun tidak aktif selama 1 bulan otomatis dipindahkan ke Arsip Sementara agar server selalu ringan." },
+      { title: "Reaktivasi Mudah di Kantor Pusat", sub: "Pendaftar cukup membawa ID Transaksi ke Kantor Pusat untuk mengaktifkan kembali saldo yang diarsipkan." },
+      { title: "Arsitektur 5 Section Multi-Sheet (5.000 Kuota)", sub: "Pembagian otomatis 1.000 transaksi per sheet mencegah beban berlebih pada Google Sheets." },
+      { title: "Perlindungan Data Pribadi Berbasis PIN", sub: "Identitas Email, Plat Nomor & Alamat KTP terenkripsi penuh." },
+      { title: "Keamanan Token QR HMAC-SHA256", sub: "Setiap QR Code memiliki tanda tangan kriptografi anti-palsu." }
+    ];
+
+    let currentSlide = 0;
+    const slides = document.querySelectorAll('.slide-item');
+    const dotsContainer = document.getElementById('banner-dots');
+
+    slides.forEach((_, idx) => {
+      const dot = document.createElement('button');
+      dot.className = `h-2 rounded-full transition-all ${idx === 0 ? 'w-6 bg-cyan-400' : 'w-2 bg-white/50'}`;
+      dot.onclick = () => goToSlide(idx);
+      dotsContainer.appendChild(dot);
+    });
+
+    function goToSlide(index) {
+      slides[currentSlide].classList.remove('slide-active');
+      slides[currentSlide].classList.add('slide-inactive');
+      currentSlide = (index + slides.length) % slides.length;
+      slides[currentSlide].classList.remove('slide-inactive');
+      slides[currentSlide].classList.add('slide-active');
+
+      document.getElementById('banner-title').textContent = slideCaptions[currentSlide].title;
+      document.getElementById('banner-subtitle').textContent = slideCaptions[currentSlide].sub;
+
+      const dots = dotsContainer.children;
+      for (let i = 0; i < dots.length; i++) {
+        dots[i].className = `h-2 rounded-full transition-all ${i === currentSlide ? 'w-6 bg-cyan-400' : 'w-2 bg-white/50'}`;
+      }
+    }
+    function nextSlide() { goToSlide(currentSlide + 1); }
+    function prevSlide() { goToSlide(currentSlide - 1); }
+    setInterval(nextSlide, 5000);
+
+    // 2. NAVIGASI TAB
+    function switchTab(tabName) {
+      ['dashboard', 'pos', 'riwayat', 'arsip', 'tarif'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        const navBtn = document.getElementById(`nav-${t}`);
+        if (navBtn) {
+          navBtn.classList.remove('bg-slate-800', 'text-white', 'font-semibold');
+          navBtn.classList.add('text-slate-400', 'font-medium');
+        }
+      });
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      const activeNav = document.getElementById(`nav-${tabName}`);
+      if (activeNav) {
+        activeNav.classList.add('bg-slate-800', 'text-white', 'font-semibold');
+        activeNav.classList.remove('text-slate-400', 'font-medium');
+      }
+    }
+
+    // 3. KALKULATOR TOP-UP & TRANSAKSI
+    const formatRupiah = (angka) => 'Rp ' + Number(angka).toLocaleString('id-ID');
+
+    function setNominal(val) {
+      document.getElementById('input-nominal').value = val;
+      hitungEstimasi();
+    }
+
+    function hitungEstimasi() {
+      const selectedRadio = document.querySelector('input[name="kategori"]:checked');
+      const kategori = selectedRadio.value;
+      const tarif = parseInt(selectedRadio.getAttribute('data-tarif'), 10);
+      const nominal = parseInt(document.getElementById('input-nominal').value || 0, 10);
+
+      const kaliTap = Math.floor(nominal / tarif);
+      const sisa = nominal % tarif;
+
+      document.getElementById('display-total').textContent = formatRupiah(nominal);
+      document.getElementById('display-estimasi').textContent = 
+        `${kaliTap}x Parkir ${kategori} (Sisa ${formatRupiah(sisa)})`;
+    }
+
+    function handleFormSubmit(e) {
+      e.preventDefault();
+      const nominal = parseInt(document.getElementById('input-nominal').value, 10);
+      if (nominal < 20000 || nominal > 100000) {
+        alert('Nominal pembelian saldo harus antara Rp 20.000 hingga Rp 100.000!');
+        return;
+      }
+
+      const btn = document.getElementById('btn-submit-trx');
+      const selectedRadio = document.querySelector('input[name="kategori"]:checked');
+      
+      const payload = {
+        kategori: selectedRadio.value,
+        nominalTopup: nominal,
+        nama: document.getElementById('input-nama').value,
+        plat: document.getElementById('input-plat').value,
+        email: document.getElementById('input-email').value,
+        alamat: document.getElementById('input-alamat').value
+      };
+
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Memproses Saldo & QR...';
+
+      google.script.run
+        .withSuccessHandler((res) => {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-qrcode"></i> Proses Top-Up & Generate QR Code';
+
+          if (res.status === 'success') {
+            tampilkanHasilQR(res.data);
+            document.getElementById('form-jual-saldo').reset();
+            document.getElementById('input-nominal').value = 20000;
+            hitungEstimasi();
+            loadData(false);
+          } else {
+            alert('Perhatian: ' + res.message);
+          }
+        })
+        .withFailureHandler((err) => {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-qrcode"></i> Proses Top-Up & Generate QR Code';
+          alert('Error koneksi: ' + err.message);
+        })
+        .buatTransaksiParkir(payload);
+    }
+
+    function tampilkanHasilQR(data) {
+      document.getElementById('qr-empty-state').classList.add('hidden');
+      document.getElementById('qr-result-state').classList.remove('hidden');
+
+      document.getElementById('res-section').textContent = data.section;
+      document.getElementById('res-kategori').textContent = data.kategori.toUpperCase();
+      document.getElementById('res-id').textContent = data.id;
+      document.getElementById('res-nama').textContent = data.nama;
+      document.getElementById('res-plat').textContent = data.plat;
+      document.getElementById('res-topup').textContent = formatRupiah(data.topupBaru);
+      document.getElementById('res-rollover').textContent = `+ ${formatRupiah(data.rolloverLama)}`;
+      document.getElementById('res-total-saldo').textContent = formatRupiah(data.totalSaldoAktif);
+      document.getElementById('res-estimasi-tap').textContent = `${data.estimasiTap}x Masuk (Sisa ${formatRupiah(data.sisaReceh)})`;
+
+      const qrContainer = document.getElementById('qrcode-container');
+      qrContainer.innerHTML = '';
+      new QRCode(qrContainer, {
+        text: data.qrPayload,
+        width: 165,
+        height: 165,
+        colorDark: "#0f172a",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    }
+
+    function downloadQR() {
+      const img = document.querySelector('#qrcode-container img');
+      const id = document.getElementById('res-id').textContent;
+      if (img && img.src) {
+        const link = document.createElement('a');
+        link.href = img.src;
+        link.download = `QR-Parkir-${id}.png`;
+        link.click();
+      }
+    }
+
+    // 4. ARSIP OTOMATIS & REAKTIVASI KANTOR PUSAT
+    function triggerManualArchive() {
+      const btn = document.getElementById('btn-run-archive');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Memeriksa 5 Section...';
+      }
+
+      google.script.run
+        .withSuccessHandler((res) => {
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-broom"></i> Arsipkan Akun Pasif (>30 Hari)';
+          }
+          alert(res.message);
+          loadData(true);
+        })
+        .withFailureHandler((err) => {
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-broom"></i> Arsipkan Akun Pasif (>30 Hari)';
+          }
+          alert('Gagal mengarsipkan: ' + err.message);
+        })
+        .jalankanPengarsipanOtomatis();
+    }
+
+    function handleReaktivasiSubmit(e) {
+      e.preventDefault();
+      const idVal = document.getElementById('input-reaktivasi-id').value;
+      eksekusiReaktivasi(idVal);
+    }
+
+    function eksekusiReaktivasi(idTransaksi) {
+      if (!confirm(`Aktifkan kembali akun dengan ID ${idTransaksi} ke Section aktif?`)) return;
+
+      const btn = document.getElementById('btn-reaktivasi');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Memulihkan...';
+
+      google.script.run
+        .withSuccessHandler((res) => {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-user-check"></i> Aktifkan Kembali';
+          if (res.status === 'success') {
+            alert(res.message);
+            document.getElementById('input-reaktivasi-id').value = '';
+            loadData(true);
+          } else {
+            alert('Gagal: ' + res.message);
+          }
+        })
+        .withFailureHandler((err) => {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-user-check"></i> Aktifkan Kembali';
+          alert('Error: ' + err.message);
+        })
+        .reaktivasiUserArsip(idTransaksi);
+    }
+
+    // 5. VAULT PIN & SINKRONISASI DATA
+    let allTransactions = [];
+    let allArchives = [];
+    let sessionAdminPin = '';
+
+    function openPinModal() {
+      document.getElementById('pin-error-msg').classList.add('hidden');
+      document.getElementById('input-admin-pin').value = '';
+      const modal = document.getElementById('modal-pin');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => document.getElementById('input-admin-pin').focus(), 100);
+    }
+
+    function closePinModal() {
+      document.getElementById('modal-pin').classList.add('hidden');
+      document.getElementById('modal-pin').classList.remove('flex');
+    }
+
+    function submitPinUnlock(e) {
+      e.preventDefault();
+      const pinInput = document.getElementById('input-admin-pin').value;
+      const btn = document.getElementById('btn-verify-pin');
+      const errMsg = document.getElementById('pin-error-msg');
+
+      btn.disabled = true;
+      btn.textContent = 'Memeriksa...';
+
+      google.script.run
+        .withSuccessHandler((res) => {
+          btn.disabled = false;
+          btn.textContent = 'Dekripsi Data';
+          if (res.status === 'success' && res.unlocked) {
+            sessionAdminPin = pinInput;
+            closePinModal();
+            updateVaultUIState(true);
+            renderKPI(res.kpi);
+            allTransactions = res.transaksi;
+            allArchives = res.arsip;
+            renderTable(allTransactions);
+            renderArchiveTable(allArchives);
+          } else {
+            errMsg.textContent = res.message || 'PIN salah!';
+            errMsg.classList.remove('hidden');
+          }
+        })
+        .withFailureHandler((err) => {
+          btn.disabled = false;
+          btn.textContent = 'Dekripsi Data';
+          errMsg.textContent = err.message;
+          errMsg.classList.remove('hidden');
+        })
+        .getDashboardData(pinInput);
+    }
+
+    function lockVault() {
+      sessionAdminPin = '';
+      updateVaultUIState(false);
+      loadData(true);
+    }
+
+    function updateVaultUIState(isUnlocked) {
+      const badge = document.getElementById('vault-status-badge');
+      const btnUnlock = document.getElementById('btn-unlock-vault');
+      const btnLock = document.getElementById('btn-lock-vault');
+      const sidebarBadge = document.getElementById('sidebar-security-badge');
+
+      if (isUnlocked) {
+        badge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        badge.innerHTML = '<i class="fa-solid fa-lock-open"></i> Terdekripsi (PIN Valid)';
+        btnUnlock.classList.add('hidden');
+        btnLock.classList.remove('hidden');
+        sidebarBadge.innerHTML = `<span class="text-emerald-300 font-semibold flex items-center gap-1.5"><i class="fa-solid fa-lock-open"></i> Terbuka</span><button onclick="lockVault()" class="text-[11px] bg-slate-700 text-white font-bold px-2 py-0.5 rounded">Kunci</button>`;
+      } else {
+        badge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+        badge.innerHTML = '<i class="fa-solid fa-lock"></i> Mode Tersamarkan';
+        btnUnlock.classList.remove('hidden');
+        btnLock.classList.add('hidden');
+        sidebarBadge.innerHTML = `<span class="text-amber-300 font-semibold flex items-center gap-1.5"><i class="fa-solid fa-lock"></i> Data Terkunci</span><button onclick="openPinModal()" class="text-[11px] bg-amber-500 text-slate-950 font-bold px-2 py-0.5 rounded">Buka</button>`;
+      }
+    }
+
+    function loadData(animate = false) {
+      const icon = document.getElementById('sync-icon');
+      if (animate && icon) icon.classList.add('fa-spin');
+
+      google.script.run
+        .withSuccessHandler((res) => {
+          if (animate && icon) icon.classList.remove('fa-spin');
+          if (res.status === 'success') {
+            renderKPI(res.kpi);
+            allTransactions = res.transaksi;
+            allArchives = res.arsip;
+            renderTable(allTransactions);
+            renderArchiveTable(allArchives);
+            document.getElementById('last-updated').textContent = 'Update: ' + new Date().toLocaleTimeString('id-ID');
+          }
+        })
+        .withFailureHandler(() => {
+          if (animate && icon) icon.classList.remove('fa-spin');
+        })
+        .getDashboardData(sessionAdminPin);
+    }
+
+    function renderKPI(kpi) {
+      document.getElementById('kpi-pendapatan').textContent = formatRupiah(kpi.totalPendapatan);
+      document.getElementById('kpi-saldo-beredar').textContent = formatRupiah(kpi.totalSaldoAktifBeredar);
+      document.getElementById('kpi-transaksi').innerHTML = `${kpi.totalTransaksi.toLocaleString('id-ID')} <span class="text-sm font-semibold text-slate-400">/ ${kpi.totalMaxKapasitas.toLocaleString('id-ID')}</span>`;
+      document.getElementById('kpi-arsip').innerHTML = `${kpi.totalDiarsipkan} <span class="text-sm font-semibold text-slate-400">Akun</span>`;
+      document.getElementById('badge-arsip-count').textContent = kpi.totalDiarsipkan;
+
+      const secContainer = document.getElementById('section-bars-container');
+      secContainer.innerHTML = kpi.sectionStats.map(sec => {
+        let barColor = 'bg-emerald-500';
+        if (sec.percent > 75) barColor = 'bg-amber-500';
+        if (sec.percent >= 100) barColor = 'bg-rose-500';
+
+        return `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="flex justify-between items-center text-xs font-bold text-slate-700 mb-1">
+              <span>${sec.name}</span>
+              <span class="text-[11px] text-slate-500">${sec.used}/${sec.max}</span>
+            </div>
+            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div class="h-full ${barColor} transition-all" style="width: ${sec.percent}%"></div>
+            </div>
+            <p class="text-[10px] text-slate-400 mt-1 text-right">${sec.percent}% Terisi</p>
+          </div>
+        `;
+      }).join('');
+
+      const stats = kpi.kategoriStats;
+      document.getElementById('stat-motor-trx').textContent = `${stats['Motor'].trx} Transaksi Aktif`;
+      document.getElementById('stat-motor-rp').textContent = formatRupiah(stats['Motor'].pendapatan);
+
+      document.getElementById('stat-mpv-trx').textContent = `${stats['MPV/Wagon'].trx} Transaksi Aktif`;
+      document.getElementById('stat-mpv-rp').textContent = formatRupiah(stats['MPV/Wagon'].pendapatan);
+
+      document.getElementById('stat-truck-trx').textContent = `${stats['Truck/Tronton/Bus'].trx} Transaksi Aktif`;
+      document.getElementById('stat-truck-rp').textContent = formatRupiah(stats['Truck/Tronton/Bus'].pendapatan);
+    }
+
+    function renderTable(list) {
+      const tbody = document.getElementById('table-transaksi-body');
+      if (!list || list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada transaksi aktif di 5 Section.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = list.map((trx, idx) => {
+        let badgeColor = 'bg-cyan-50 text-cyan-700';
+        if (trx.kategori === 'MPV/Wagon') badgeColor = 'bg-indigo-50 text-indigo-700';
+        if (trx.kategori === 'Truck/Tronton/Bus') badgeColor = 'bg-rose-50 text-rose-700';
+
+        const isMerged = trx.status === 'DIGABUNG_ROLLOVER';
+        const hariColor = trx.sisaHariAktif <= 5 ? 'text-rose-600 bg-rose-50' : 'text-emerald-700 bg-emerald-50';
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition ${isMerged ? 'opacity-60 bg-slate-50' : ''}">
+            <td class="py-3 px-4">
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">${trx.section}</span>
+              <p class="font-mono font-semibold text-slate-700 mt-1">${trx.id}</p>
+              <p class="text-[10px] text-slate-400">${trx.waktu}</p>
+            </td>
+            <td class="py-3 px-4">
+              <p class="font-bold text-slate-800">${trx.nama}</p>
+              <p class="text-[11px] text-slate-500">${trx.email}</p>
+            </td>
+            <td class="py-3 px-4">
+              <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono font-bold text-slate-800">${trx.plat}</span>
+              <div class="mt-1">
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${badgeColor}">${trx.kategori}</span>
+              </div>
+            </td>
+            <td class="py-3 px-4 text-center">
+              ${isMerged 
+                ? '<span class="text-[10px] text-slate-400">-</span>' 
+                : `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${hariColor}">${trx.sisaHariAktif} Hari Lagi</span>`
+              }
+            </td>
+            <td class="py-3 px-4 text-right">
+              <p class="font-extrabold ${isMerged ? 'text-slate-400 line-through' : 'text-emerald-600'}">${formatRupiah(trx.totalSaldoAktif)}</p>
+              <p class="text-[10px] text-slate-500">${isMerged ? 'Digabung ke QR baru' : `${trx.estimasiTap}x Masuk`}</p>
+            </td>
+            <td class="py-3 px-4 text-center">
+              ${isMerged 
+                ? '<span class="text-[10px] font-bold text-slate-400">ROLLOVER</span>' 
+                : `<button onclick="openModalQR(${idx})" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-600 hover:text-white text-slate-700 transition"><i class="fa-solid fa-qrcode"></i></button>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderArchiveTable(list) {
+      const tbody = document.getElementById('table-arsip-body');
+      if (!list || list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Tidak ada akun di Arsip Sementara. Semua user aktif dalam 30 hari terakhir.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = list.map(item => `
+        <tr class="hover:bg-orange-50/40 transition">
+          <td class="py-3 px-4">
+            <span class="font-mono font-bold text-orange-700 bg-orange-50 px-2 py-0.5 rounded border border-orange-200">${item.id}</span>
+            <p class="text-[10px] text-slate-400 mt-1">Asal: ${item.sectionAsal}</p>
+          </td>
+          <td class="py-3 px-4">
+            <p class="font-bold text-slate-800">${item.nama}</p>
+            <p class="text-[11px] text-slate-500">${item.email}</p>
+          </td>
+          <td class="py-3 px-4">
+            <span class="font-mono font-bold text-slate-800">${item.plat}</span>
+            <span class="block text-[10px] text-slate-500">${item.kategori}</span>
+          </td>
+          <td class="py-3 px-4 text-slate-600">${item.tglArsip}</td>
+          <td class="py-3 px-4 text-right font-extrabold text-slate-800">${formatRupiah(item.saldoMengendap)}</td>
+          <td class="py-3 px-4 text-center">
+            <button onclick="eksekusiReaktivasi('${item.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow transition">
+              <i class="fa-solid fa-rotate-left"></i> Aktifkan
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function filterTable() {
+      const keyword = document.getElementById('search-trx').value.toLowerCase();
+      const filtered = allTransactions.filter(t => 
+        t.section.toLowerCase().includes(keyword) ||
+        t.id.toLowerCase().includes(keyword) ||
+        t.nama.toLowerCase().includes(keyword) ||
+        t.plat.toLowerCase().includes(keyword)
+      );
+      renderTable(filtered);
+    }
+
+    function openModalQR(index) {
+      const trx = allTransactions[index];
+      if (!trx) return;
+      document.getElementById('m-sec').textContent = trx.section;
+      document.getElementById('m-id').textContent = trx.id;
+      document.getElementById('m-nama').textContent = trx.nama;
+      document.getElementById('m-plat').textContent = trx.plat;
+      document.getElementById('m-saldo').textContent = `${formatRupiah(trx.totalSaldoAktif)} (${trx.estimasiTap}x Masuk)`;
+      document.getElementById('m-aktif').textContent = `${trx.sisaHariAktif} Hari Lagi`;
+
+      const box = document.getElementById('modal-qr-box');
+      box.innerHTML = '';
+      new QRCode(box, { text: trx.qrPayload, width: 160, height: 160 });
+
+      const modal = document.getElementById('modal-qr');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModalQR() {
+      document.getElementById('modal-qr').classList.add('hidden');
+      document.getElementById('modal-qr').classList.remove('flex');
+    }
+
+    window.onload = () => {
+      hitungEstimasi();
+      loadData(true);
+    };
+  </script>
+</body>
+</html>

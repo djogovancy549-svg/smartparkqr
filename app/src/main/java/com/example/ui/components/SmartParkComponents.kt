@@ -1,0 +1,759 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCard
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.TwoWheeler
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.example.domain.model.ParkingMember
+import com.example.domain.model.ParkingSection
+import com.example.domain.model.VehicleCategory
+import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.BrightCyan
+import com.example.ui.theme.CoralError
+import com.example.ui.theme.DeepNavy
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.IndigoTint
+import com.example.ui.theme.JetBrainsMono
+import com.example.ui.theme.MidnightSlate
+import com.example.ui.theme.RoyalIndigo
+import com.example.ui.util.FormatUtils
+import com.example.ui.util.QrCodeUtils
+
+fun VehicleCategory.icon(): ImageVector = when (this) {
+    VehicleCategory.MOTOR -> Icons.Filled.TwoWheeler
+    VehicleCategory.MPV_WAGON -> Icons.Filled.DirectionsCar
+    VehicleCategory.TRUCK_BUS -> Icons.Filled.LocalShipping
+}
+
+fun VehicleCategory.accentColor(): Color = when (this) {
+    VehicleCategory.MOTOR -> ElectricCyan
+    VehicleCategory.MPV_WAGON -> RoyalIndigo
+    VehicleCategory.TRUCK_BUS -> CoralError
+}
+
+@Composable
+fun DigitalPassCard(
+    member: ParkingMember,
+    isExpiredOver30Days: Boolean,
+    daysRemaining: Int,
+    onShowFullQr: () -> Unit,
+    onTopUpClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val qrBitmap = remember(member.qrToken) {
+        QrCodeUtils.generateQrBitmap(member.qrToken, sizePx = 380)
+    }
+    val estimasi = member.estimasiTap(member.kategori.tariff)
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("digital_pass_card"),
+        shape = RoundedCornerShape(24.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(MidnightSlate, DeepNavy, Color(0xFF172554)),
+                    )
+                )
+                .padding(20.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // Header: Registered Section badge + Active/30-day Expired badge
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Surface(
+                            color = BrightCyan.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, BrightCyan.copy(alpha = 0.4f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.VerifiedUser,
+                                    contentDescription = "Terdaftar di Section",
+                                    tint = BrightCyan,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = member.section.sheetName,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFamily = JetBrainsMono,
+                                    ),
+                                    color = BrightCyan,
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = Color.White.copy(alpha = 0.10f),
+                            shape = RoundedCornerShape(50),
+                        ) {
+                            Text(
+                                text = member.platNomor,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = Color.White,
+                            )
+                        }
+                    }
+
+                    val statusColor = when {
+                        isExpiredOver30Days -> CoralError
+                        daysRemaining <= 5 -> AmberWarning
+                        else -> EmeraldSuccess
+                    }
+                    Surface(
+                        color = statusColor.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Text(
+                            text = if (isExpiredOver30Days) {
+                                "LEWAT 30 HARI"
+                            } else {
+                                "AKTIF • ${daysRemaining}h"
+                            },
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = statusColor,
+                        )
+                    }
+                }
+
+                // Middle: Balance + Scannable QR Preview
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = member.nama,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White.copy(alpha = 0.92f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "Saldo Parkir Anda",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.6f),
+                        )
+                        Text(
+                            text = FormatUtils.formatRupiah(member.saldoAktif),
+                            style = MaterialTheme.typography.displaySmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 28.sp,
+                            ),
+                            color = if (isExpiredOver30Days) AmberWarning else Color(0xFF34D399),
+                        )
+                        Text(
+                            text = "$estimasi× masuk ${member.kategori.displayTitle} (${FormatUtils.formatRupiah(member.kategori.tariff)})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = BrightCyan,
+                        )
+                        Text(
+                            text = member.id,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = JetBrainsMono,
+                                fontSize = 10.sp,
+                            ),
+                            color = Color.White.copy(alpha = 0.55f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Surface(
+                        modifier = Modifier
+                            .size(98.dp)
+                            .testTag("mini_qr_button")
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(onClick = onShowFullQr),
+                        color = Color.White,
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (qrBitmap != null) {
+                                Image(
+                                    bitmap = qrBitmap,
+                                    contentDescription = "QR Parkir ${member.id}",
+                                    modifier = Modifier.size(86.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.QrCode2,
+                                    contentDescription = "QR Parkir",
+                                    tint = MidnightSlate,
+                                    modifier = Modifier.size(48.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Action Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(
+                        onClick = onShowFullQr,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("btn_show_full_qr"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BrightCyan,
+                            contentColor = MidnightSlate,
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.QrCode2,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Tampilkan QR",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onTopUpClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("btn_card_topup"),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = Color.White,
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AddCard,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Isi Saldo",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TariffSelectorRow(
+    selectedCategory: VehicleCategory,
+    onSelectCategory: (VehicleCategory) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        VehicleCategory.entries.forEach { category ->
+            val isSelected = category == selectedCategory
+            val accent = category.accentColor()
+            val containerColor = if (isSelected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface
+            val borderColor = if (isSelected) accent else MaterialTheme.colorScheme.outline
+
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .testTag("tariff_${category.name.lowercase()}")
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onSelectCategory(category) },
+                color = containerColor,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
+            ) {
+                Column(
+                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(accent.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = category.icon(),
+                            contentDescription = category.displayTitle,
+                            tint = accent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Text(
+                        text = category.displayTitle,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = FormatUtils.formatRupiah(category.tariff),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = JetBrainsMono,
+                        ),
+                        color = accent,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun QrDetailDialog(
+    member: ParkingMember,
+    isExpiredOver30Days: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    val qrBitmap = remember(member.qrToken) {
+        QrCodeUtils.generateQrBitmap(member.qrToken, sizePx = 680)
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    color = IndigoTint,
+                    shape = RoundedCornerShape(50),
+                ) {
+                    Text(
+                        text = "${member.section.sheetName} • ${member.kategori.apiValue.uppercase()}",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = RoyalIndigo,
+                    )
+                }
+
+                Text(
+                    text = "Tunjukkan ke Petugas Gerbang",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "${member.nama} • ${member.platNomor}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMono),
+                    color = RoyalIndigo,
+                )
+
+                if (isExpiredOver30Days) {
+                    Surface(
+                        color = CoralError.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.WarningAmber,
+                                contentDescription = null,
+                                tint = CoralError,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Akun >30 hari nonaktif. Bawa ID ke Kantor Pusat.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CoralError,
+                            )
+                        }
+                    }
+                }
+
+                if (qrBitmap != null) {
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    ) {
+                        Image(
+                            bitmap = qrBitmap,
+                            contentDescription = "QR Token ${member.id}",
+                            modifier = Modifier
+                                .padding(14.dp)
+                                .size(220.dp),
+                        )
+                    }
+                }
+
+                Text(
+                    text = "ID: ${member.id}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "Saldo Aktif: ${FormatUtils.formatRupiah(member.saldoAktif)}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = EmeraldSuccess,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { clipboard.setText(AnnotatedString(member.id)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("btn_copy_qr_id"),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text("Salin ID")
+                    }
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text("Tutup")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BindTransactionIdDialog(
+    currentId: String,
+    onDismiss: () -> Unit,
+    onConfirmId: (String) -> Unit,
+) {
+    var idInput by remember { mutableStateOf(currentId) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Hubungkan ID Parkir Anda",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    text = "Masukkan ID Transaksi (mis. PRK-S1-...) agar aplikasi otomatis membuka section tempat akun Anda terdaftar.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = idInput,
+                    onValueChange = { idInput = it.uppercase() },
+                    label = { Text("ID Transaksi") },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMono),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_bind_trx_id"),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Batal")
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            onConfirmId(idInput)
+                            onDismiss()
+                        },
+                        enabled = idInput.isNotBlank(),
+                        modifier = Modifier.testTag("btn_confirm_bind_id"),
+                    ) {
+                        Text("Hubungkan")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TopUpBottomSheet(
+    prefillMember: ParkingMember?,
+    currentSection: ParkingSection,
+    onDismiss: () -> Unit,
+    onSubmitTopUp: (
+        nama: String,
+        plat: String,
+        email: String,
+        alamat: String,
+        kategori: VehicleCategory,
+        nominal: Int,
+        preferredSection: ParkingSection?,
+    ) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var nama by remember { mutableStateOf(prefillMember?.nama ?: "") }
+    var plat by remember { mutableStateOf(prefillMember?.platNomor ?: "") }
+    var email by remember { mutableStateOf(prefillMember?.email ?: "") }
+    var alamat by remember { mutableStateOf(prefillMember?.alamat ?: "") }
+    var kategori by remember { mutableStateOf(prefillMember?.kategori ?: VehicleCategory.MOTOR) }
+    var nominal by remember { mutableIntStateOf(50_000) }
+    var customNominalText by remember { mutableStateOf("50000") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Isi Saldo / Daftar QR Baru",
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            Text(
+                text = "Min Rp 20.000 • Maks Rp 100.000 • Sisa saldo aktif dengan plat sama otomatis digabung (Rollover) ke ${currentSection.sheetName}.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            TariffSelectorRow(
+                selectedCategory = kategori,
+                onSelectCategory = { kategori = it },
+            )
+
+            OutlinedTextField(
+                value = nama,
+                onValueChange = { nama = it },
+                label = { Text("Nama Sesuai KTP") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("topup_nama_input"),
+            )
+
+            OutlinedTextField(
+                value = plat,
+                onValueChange = { plat = it.uppercase() },
+                label = { Text("Plat Nomor Kendaraan") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("topup_plat_input"),
+            )
+
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it },
+                label = { Text("Email Aktif") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("topup_email_input"),
+            )
+
+            OutlinedTextField(
+                value = alamat,
+                onValueChange = { alamat = it },
+                label = { Text("Alamat Lengkap") },
+                maxLines = 2,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("topup_alamat_input"),
+            )
+
+            OutlinedTextField(
+                value = customNominalText,
+                onValueChange = { text ->
+                    val digits = text.filter { it.isDigit() }
+                    customNominalText = digits
+                    nominal = digits.toIntOrNull() ?: 0
+                },
+                label = { Text("Nominal Top-Up (Rp 20.000 - Rp 100.000)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("topup_nominal_input"),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(20_000, 50_000, 75_000, 100_000).forEach { preset ->
+                    val selected = nominal == preset
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                nominal = preset
+                                customNominalText = preset.toString()
+                            },
+                        color = if (selected) RoyalIndigo else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "${preset / 1000}rb",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+
+            val isValidNominal = nominal in 20_000..100_000
+            Button(
+                onClick = {
+                    onSubmitTopUp(nama, plat, email, alamat, kategori, nominal, currentSection)
+                    onDismiss()
+                },
+                enabled = isValidNominal && nama.isNotBlank() && plat.isNotBlank() && email.isNotBlank(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("btn_submit_topup"),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text("Proses Top-Up (${FormatUtils.formatRupiah(nominal)})")
+            }
+        }
+    }
+}

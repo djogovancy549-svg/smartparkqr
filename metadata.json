@@ -1,0 +1,6 @@
+{
+  "name": "SmartPark QR",
+  "description": "Aplikasi scan parkir QR dan kode parkir 5-Section otomatis dengan pemotongan saldo sesuai tarif dan integrasi SmartPark Admin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

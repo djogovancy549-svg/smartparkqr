@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- QR Scanner Corner Brackets (Cyan) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M28,39 L28,28 L39,28 M69,28 L80,28 L80,39 M80,69 L80,80 L69,80 M39,80 L28,80 L28,69"
+        android:strokeColor="#22D3EE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.5" />
+    <!-- Bold Parking Shield Badge (White) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M42,36 L58,36 C64.6,36 69.5,40.5 69.5,47 C69.5,53.5 64.6,58 58,58 L49,58 L49,72 L42,72 Z M49,42.5 L49,51.5 L57.5,51.5 C60.8,51.5 62.8,49.8 62.8,47 C62.8,44.2 60.8,42.5 57.5,42.5 Z" />
+</vector>
