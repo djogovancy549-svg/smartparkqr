@@ -50,6 +50,11 @@ data class UserTopUpResponse(
 )
 
 @JsonClass(generateAdapter = true)
+data class AppsScriptKpiDto(
+    val permohonanTopUp: List<TopUpRequestDto>? = null,
+)
+
+@JsonClass(generateAdapter = true)
 data class AppsScriptDashboardResponse(
     val status: String = "error",
     val unlocked: Boolean = false,
@@ -57,7 +62,11 @@ data class AppsScriptDashboardResponse(
     val transaksi: List<AppsScriptTrxDto>? = null,
     val arsip: List<AppsScriptArsipDto>? = null,
     val permohonanTopUp: List<TopUpRequestDto>? = null,
-)
+    val kpi: AppsScriptKpiDto? = null,
+) {
+    val effectiveTopUps: List<TopUpRequestDto>
+        get() = permohonanTopUp.orEmpty().ifEmpty { kpi?.permohonanTopUp.orEmpty() }
+}
 
 @JsonClass(generateAdapter = true)
 data class AppsScriptTrxDto(
@@ -98,7 +107,7 @@ interface SmartParkApiService {
         @Query("action") action: String = "getDashboardData",
         @Query("id") transactionId: String? = null,
         @Query("plat") platNomor: String? = null,
-        @Query("pin") adminPin: String = AppsScriptConfig.DEFAULT_PIN,
+        @Query("pin") adminPin: String = "",
     ): Response<ResponseBody>
 
     @POST

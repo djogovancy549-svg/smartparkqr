@@ -133,8 +133,12 @@ fun SmartParkRoot(viewModel: SmartParkViewModel) {
                 isLoggingIn = uiState.isLoggingInByPlate,
                 loginError = uiState.plateLoginError,
                 onClearError = { viewModel.clearPlateLoginError() },
-                onLoginWithPlate = { enteredPlate ->
-                    viewModel.loginWithVehiclePlate(enteredPlate) {
+                onLoginWithPlate = { enteredPlate, securityPin, ownerProof ->
+                    viewModel.loginWithVehiclePlate(
+                        plateInput = enteredPlate,
+                        securityPin = securityPin,
+                        ownerVerification = ownerProof,
+                    ) {
                         showWelcomeIntro = false
                     }
                 },
@@ -143,6 +147,7 @@ fun SmartParkRoot(viewModel: SmartParkViewModel) {
             SmartParkAppShell(
                 viewModel = viewModel,
                 onSwitchVehiclePlate = {
+                    viewModel.switchVehiclePlate()
                     viewModel.clearPlateLoginError()
                     showWelcomeIntro = true
                 },

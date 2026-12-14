@@ -183,11 +183,17 @@ class SmartParkViewModel(
 
     fun loginWithVehiclePlate(
         plateInput: String,
+        securityPin: String,
+        ownerVerification: String,
         onLoggedIn: () -> Unit,
     ) {
         viewModelScope.launch {
             transientState.update { it.copy(isLoggingInByPlate = true, plateLoginError = null) }
-            val result = repository.loginWithVehiclePlate(plateInput)
+            val result = repository.loginWithVehiclePlate(
+                rawPlate = plateInput,
+                securityPin = securityPin,
+                ownerVerification = ownerVerification,
+            )
             result.onSuccess { foundMember ->
                 val formattedPlate = SmartParkCrypto.formatPlateDisplay(plateInput)
                 transientState.update {
@@ -195,9 +201,9 @@ class SmartParkViewModel(
                         isLoggingInByPlate = false,
                         plateLoginError = null,
                         snackbarMessage = if (foundMember != null) {
-                            "Data plat $formattedPlate dimuat (${foundMember.section.sheetName})"
+                            "Terverifikasi: Plat $formattedPlate dimuat (${foundMember.section.sheetName})"
                         } else {
-                            "Masuk sebagai $formattedPlate • Belum ada transaksi terdaftar."
+                            "Terverifikasi: Masuk sebagai $formattedPlate • Siap daftar & isi saldo."
                         },
                     )
                 }
@@ -206,7 +212,7 @@ class SmartParkViewModel(
                 transientState.update {
                     it.copy(
                         isLoggingInByPlate = false,
-                        plateLoginError = err.message ?: "Plat nomor kendaraan tidak valid.",
+                        plateLoginError = err.message ?: "Verifikasi gagal. Periksa plat nomor dan PIN keamanan Anda.",
                     )
                 }
             }

@@ -7,10 +7,8 @@ import com.example.domain.model.BankAccountInfo
  */
 object AppsScriptConfig {
     const val DEPLOYED_WEB_APP_URL: String =
-        "https://script.google.com/macros/s/AKfycbxSvTEmOBhELcLD7dW1lF7O70ryRMSe51ZFPb2pUMaUFsED-UrMTBZhcj-CI6ktwQJf/exec"
+        "https://script.google.com/macros/s/AKfycbzoBqa5c-dHH9xKmngJAPt_edXnNWjEe3V71102wFEn9g6vvWGkshFGgPEyKmFQ-qE/exec"
     const val DEFAULT_PIN: String = "123456"
-    const val PORTAL_USER: String = "parkqr"
-    const val PORTAL_PASS: String = "smart2026"
 
     val OFFICIAL_BANK_ACCOUNTS: List<BankAccountInfo> = listOf(
         BankAccountInfo(

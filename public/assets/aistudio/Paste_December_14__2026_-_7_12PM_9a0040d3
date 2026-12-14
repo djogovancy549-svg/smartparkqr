@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ParkQR — Gerbang Login Sistem Parkir Pintar</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    animation: {
+                        'spin-slow': 'spin 12s linear infinite',
+                        'spin-reverse-slow': 'spinReverse 9s linear infinite',
+                        'pulse-glow': 'pulseGlow 3s ease-in-out infinite',
+                        'float': 'float 4s ease-in-out infinite',
+                    },
+                    keyframes: {
+                        spinReverse: {
+                            '0%': { transform: 'rotate(360deg)' },
+                            '100%': { transform: 'rotate(0deg)' },
+                        },
+                        pulseGlow: {
+                            '0%, 100%': { opacity: '0.6', transform: 'scale(1)' },
+                            '50%': { opacity: '1', transform: 'scale(1.06)' },
+                        },
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px)' },
+                            '50%': { transform: 'translateY(-6px)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Animasi Getar (Shake) saat login gagal */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            15%, 55% { transform: translateX(-8px); }
+            35%, 75% { transform: translateX(8px); }
+            90% { transform: translateX(-4px); }
+        }
+        .animate-shake {
+            animation: shake 0.45s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* Transisi Slide Smooth */
+        .slide-item {
+            transition: opacity 0.9s ease-in-out, transform 6s ease-out;
+        }
+        .slide-active {
+            opacity: 1;
+            transform: scale(1.04);
+            z-index: 10;
+        }
+        .slide-inactive {
+            opacity: 0;
+            transform: scale(1);
+            z-index: 0;
+        }
+
+        /* =================================================================
+           DAUN TERTIUP ANGIN (HARDWARE-ACCELERATED SMOOTH MOTION)
+           ================================================================= */
+        .wind-leaf {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            will-change: transform, opacity;
+            backface-visibility: hidden;
+            transform-style: preserve-3d;
+            filter: drop-shadow(0 6px 12px rgba(16, 185, 129, 0.22));
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased selection:bg-cyan-500 selection:text-slate-950 min-h-screen flex flex-col lg:flex-row overflow-x-hidden">
+
+    <!-- =====================================================================
+         BAGIAN KIRI: 6 IMAGE SLIDER UNSPLASH (55% Lebar di Desktop)
+         ===================================================================== -->
+    <section class="relative z-20 w-full lg:w-[55%] h-[340px] sm:h-[420px] lg:h-screen overflow-hidden bg-slate-900 select-none shrink-0 shadow-2xl">
+        
+        <!-- Container Gambar Slider -->
+        <div id="slider-container" class="relative w-full h-full">
+            <!-- Slide 1 -->
+            <div class="slide-item slide-active absolute inset-0 w-full h-full" data-index="0">
+                <img src="https://images.unsplash.com/photo-1506521781263-d8422e82f27a?auto=format&fit=crop&w=1600&q=80" 
+                     onerror="this.src='https://placehold.co/1600x1000/0f172a/38bdf8?text=ParkQR+Smart+Parking'"
+                     alt="Gedung Parkir Modern" class="w-full h-full object-cover object-center">
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/45 to-slate-950/20"></div>
+            </div>
+
+            <!-- Slide 2 -->
+            <div class="slide-item slide-inactive absolute inset-0 w-full h-full" data-index="1">
+                <img src="https://images.unsplash.com/photo-1573348722427-f1d6819fdf98?auto=format&fit=crop&w=1600&q=80" 
+                     onerror="this.src='https://placehold.co/1600x1000/0f172a/38bdf8?text=Smart+Urban+Mobility'"
+                     alt="Mobilitas Kota Cerdas" class="w-full h-full object-cover object-center">
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/45 to-slate-950/20"></div>
+            </div>
+
+            <!-- Slide 3 -->
+            <div class="slide-item slide-inactive absolute inset-0 w-full h-full" data-index="2">
+                <img src="https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1600&q=80" 
+                     onerror="this.src='https://placehold.co/1600x1000/0f172a/38bdf8?text=Smart+City+Infrastructure'"
+                     alt="Infrastruktur Kota Pintar" class="w-full h-full object-cover object-center">
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/45 to-slate-950/20"></div>
+            </div>
+
+            <!-- Slide 4 -->
+            <div class="slide-item slide-inactive absolute inset-0 w-full h-full" data-index="3">
+                <img src="https://images.unsplash.com/photo-1593941707882-a5bba14938c7?auto=format&fit=crop&w=1600&q=80" 
+                     onerror="this.src='https://placehold.co/1600x1000/0f172a/38bdf8?text=EV+Charging+%26+Smart+Bay'"
+                     alt="Stasiun Kendaraan Listrik" class="w-full h-full object-cover object-center">
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/45 to-slate-950/20"></div>
+            </div>
+
+            <!-- Slide 5 -->
+            <div class="slide-item slide-inactive absolute inset-0 w-full h-full" data-index="4">
+                <img src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1600&q=80" 
+                     onerror="this.src='https://placehold.co/1600x1000/0f172a/38bdf8?text=Modern+Architecture'"
+                     alt="Arsitektur Komersial Modern" class="w-full h-full object-cover object-center">
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/45 to-slate-950/20"></div>
+            </div>
+
+            <!-- Slide 6 -->
+            <div class="slide-item slide-inactive absolute inset-0 w-full h-full" data-index="5">
+                <img src="https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1600&q=80" 
+                     onerror="this.src='https://placehold.co/1600x1000/0f172a/38bdf8?text=Cloud+Security'"
+                     alt="Teknologi Keamanan Cloud" class="w-full h-full object-cover object-center">
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/45 to-slate-950/20"></div>
+            </div>
+        </div>
+
+        <!-- Overlay Header Kiri Atas -->
+        <div class="absolute top-5 left-5 sm:top-8 sm:left-8 z-20 flex items-center gap-3">
+            <div class="flex items-center gap-2.5 bg-slate-950/70 backdrop-blur-md border border-white/15 px-3.5 py-2 rounded-full shadow-lg">
+                <span class="relative flex h-2.5 w-2.5">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                </span>
+                <span class="text-xs font-medium tracking-wide text-slate-200">ParkQR Cloud Portal</span>
+            </div>
+        </div>
+
+        <!-- Tombol Navigasi Panah Kiri/Kanan -->
+        <div class="absolute top-1/2 -translate-y-1/2 inset-x-4 sm:inset-x-6 z-20 flex justify-between pointer-events-none">
+            <button id="prev-slide" aria-label="Slide Sebelumnya" 
+                    class="pointer-events-auto p-2.5 sm:p-3 rounded-full bg-slate-950/50 hover:bg-cyan-500/90 text-white hover:text-slate-950 border border-white/15 backdrop-blur-md transition-all duration-300 shadow-lg hover:scale-105 active:scale-95">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+                </svg>
+            </button>
+            <button id="next-slide" aria-label="Slide Berikutnya" 
+                    class="pointer-events-auto p-2.5 sm:p-3 rounded-full bg-slate-950/50 hover:bg-cyan-500/90 text-white hover:text-slate-950 border border-white/15 backdrop-blur-md transition-all duration-300 shadow-lg hover:scale-105 active:scale-95">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                </svg>
+            </button>
+        </div>
+
+        <!-- Caption & Indikator Slide di Bawah -->
+        <div class="absolute bottom-5 sm:bottom-10 inset-x-5 sm:inset-x-10 z-20 flex flex-col gap-4">
+            <div class="max-w-xl transition-all duration-500" id="caption-box">
+                <span id="slide-tag" class="inline-block text-[11px] font-semibold uppercase tracking-widest text-cyan-400 bg-cyan-500/15 border border-cyan-400/30 px-2.5 py-1 rounded-md mb-2">
+                    Manajemen Parkir Pintar
+                </span>
+                <h2 id="slide-title" class="font-display text-xl sm:text-3xl font-bold text-white leading-tight drop-shadow">
+                    Akses Gerbang Otomatis Berbasis QR Cepat
+                </h2>
+                <p id="slide-desc" class="hidden sm:block text-sm text-slate-300 mt-1.5 leading-relaxed">
+                    Pantau kapasitas lahan parkir, transaksi non-tunai, dan analitik kendaraan secara real-time dalam satu dasbor terpadu.
+                </p>
+            </div>
+
+            <!-- Bar Indikator 6 Slide -->
+            <div class="flex items-center justify-between pt-2 border-t border-white/10">
+                <div id="slider-dots" class="flex items-center gap-2">
+                    <button class="dot-btn h-2 w-8 rounded-full bg-cyan-400 transition-all duration-300" data-slide="0" aria-label="Slide 1"></button>
+                    <button class="dot-btn h-2 w-2.5 rounded-full bg-white/35 hover:bg-white/60 transition-all duration-300" data-slide="1" aria-label="Slide 2"></button>
+                    <button class="dot-btn h-2 w-2.5 rounded-full bg-white/35 hover:bg-white/60 transition-all duration-300" data-slide="2" aria-label="Slide 3"></button>
+                    <button class="dot-btn h-2 w-2.5 rounded-full bg-white/35 hover:bg-white/60 transition-all duration-300" data-slide="3" aria-label="Slide 4"></button>
+                    <button class="dot-btn h-2 w-2.5 rounded-full bg-white/35 hover:bg-white/60 transition-all duration-300" data-slide="4" aria-label="Slide 5"></button>
+                    <button class="dot-btn h-2 w-2.5 rounded-full bg-white/35 hover:bg-white/60 transition-all duration-300" data-slide="5" aria-label="Slide 6"></button>
+                </div>
+                <span id="slide-counter" class="text-xs font-mono text-slate-300 bg-slate-950/60 px-2.5 py-1 rounded-md border border-white/10">
+                    01 / 06
+                </span>
+            </div>
+        </div>
+    </section>
+
+    <!-- =====================================================================
+         BAGIAN KANAN: PANEL LOGIN + DAUN TERTIUP ANGIN DI BELAKANG KARTU
+         ===================================================================== -->
+    <main id="login-panel-area" class="relative w-full lg:w-[45%] min-h-[calc(100vh-340px)] lg:h-screen flex items-center justify-center p-6 sm:p-10 bg-slate-950 overflow-hidden">
+        
+        <!-- Efek Cahaya Latar Belakang (z-0) -->
+        <div class="pointer-events-none absolute -top-24 -right-24 w-80 h-80 bg-cyan-500/15 rounded-full blur-3xl z-0"></div>
+        <div class="pointer-events-none absolute -bottom-24 -left-24 w-80 h-80 bg-emerald-500/15 rounded-full blur-3xl z-0"></div>
+
+        <!-- LAYER DAUN TERTIUP ANGIN: DI BELAKANG KARTU LOGIN (z-0) -->
+        <div id="wind-leaves-layer" aria-hidden="true" class="absolute inset-0 pointer-events-none overflow-hidden z-0"></div>
+
+        <!-- KARTU LOGIN UTAMA (z-10, efek kaca semi-transparan agar daun lewat di belakang terlihat lembut) -->
+        <div id="login-card" class="relative z-10 w-full max-w-md bg-slate-900/75 backdrop-blur-md border border-slate-800/90 rounded-3xl p-7 sm:p-9 shadow-2xl shadow-black/70 transition-all duration-300">
+            
+            <!-- ANIMASI IKON BERPUTAR (ORBITAL QR & SMART PARKING EMBLEM) -->
+            <div class="flex flex-col items-center text-center mb-7">
+                <div class="relative w-24 h-24 flex items-center justify-center mb-4">
+                    <!-- Cahaya Denyut di Belakang Ikon -->
+                    <div class="absolute inset-1 rounded-full bg-gradient-to-tr from-cyan-500/30 to-blue-500/30 blur-md animate-pulse-glow"></div>
+                    
+                    <!-- Cincin Luar Berputar Searah Jarum Jam -->
+                    <svg class="absolute inset-0 w-full h-full text-cyan-400/80 animate-spin-slow" viewBox="0 0 100 100" fill="none">
+                        <circle cx="50" cy="50" r="46" stroke="currentColor" stroke-width="1.5" stroke-dasharray="14 8 4 8" stroke-linecap="round"/>
+                        <circle cx="50" cy="4" r="3" fill="#22d3ee"/>
+                        <circle cx="50" cy="96" r="2.5" fill="#3b82f6"/>
+                    </svg>
+
+                    <!-- Cincin Dalam Berputar Berlawanan Arah Jarum Jam -->
+                    <svg class="absolute inset-2.5 w-[76px] h-[76px] text-blue-400/70 animate-spin-reverse-slow" viewBox="0 0 100 100" fill="none">
+                        <circle cx="50" cy="50" r="44" stroke="currentColor" stroke-width="1.5" stroke-dasharray="22 12" stroke-linecap="round"/>
+                    </svg>
+
+                    <!-- Ikon Inti ParkQR di Tengah -->
+                    <div class="relative w-14 h-14 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/30 border border-white/20 animate-float">
+                        <svg class="w-8 h-8 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M9.5 16V8h3.2a2.3 2.3 0 010 4.6H9.5"/>
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- Nama Brand & Subjudul -->
+                <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-xs font-semibold tracking-wider uppercase mb-2">
+                    <span>ParkQR Portal</span>
+                </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                    Selamat Datang
+                </h1>
+                <p class="text-sm text-slate-400 mt-1">
+                    Masuk untuk mengelola sistem parkir cerdas Anda
+                </p>
+            </div>
+
+            <!-- Kotak Notifikasi Error -->
+            <div id="alert-box" class="hidden mb-5 p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs sm:text-sm flex items-start gap-2.5">
+                <svg class="w-5 h-5 text-rose-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                </svg>
+                <span id="alert-message">Nama pengguna atau kata sandi salah!</span>
+            </div>
+
+            <!-- FORMULIR LOGIN -->
+            <form id="login-form" class="space-y-4" novalidate>
+                <!-- Input Nama Pengguna -->
+                <div>
+                    <label for="username" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+                        Nama Pengguna
+                    </label>
+                    <div class="relative group">
+                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-cyan-400 transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+                            </svg>
+                        </div>
+                        <input type="text" id="username" name="username" autocomplete="username" required
+                               placeholder="Masukkan username"
+                               class="w-full pl-11 pr-4 py-3 bg-slate-950/80 border border-slate-700/80 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 rounded-xl text-sm text-white placeholder-slate-500 outline-none transition-all">
+                    </div>
+                </div>
+
+                <!-- Input Kata Sandi -->
+                <div>
+                    <label for="password" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+                        Kata Sandi
+                    </label>
+                    <div class="relative group">
+                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-cyan-400 transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+                            </svg>
+                        </div>
+                        <input type="password" id="password" name="password" autocomplete="current-password" required
+                               placeholder="••••••••••"
+                               class="w-full pl-11 pr-11 py-3 bg-slate-950/80 border border-slate-700/80 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 rounded-xl text-sm text-white placeholder-slate-500 outline-none transition-all">
+                        
+                        <!-- Tombol Lihat / Sembunyikan Password -->
+                        <button type="button" id="toggle-password" aria-label="Tampilkan Kata Sandi"
+                                class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-200 transition-colors">
+                            <svg id="eye-open" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            </svg>
+                            <svg id="eye-closed" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Ingat Saya & Info SSL -->
+                <div class="flex items-center justify-between pt-1">
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" id="remember-me" checked
+                               class="w-4 h-4 rounded border-slate-700 bg-slate-950 text-cyan-500 focus:ring-cyan-500/30">
+                        <span class="text-xs text-slate-300">Ingat sesi saya</span>
+                    </label>
+                    <span class="text-[11px] text-slate-500 flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5 text-emerald-400" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clip-rule="evenodd" />
+                        </svg>
+                        Google Apps Script
+                    </span>
+                </div>
+
+                <!-- Tombol Masuk -->
+                <button type="submit" id="submit-btn"
+                        class="w-full mt-2 py-3.5 px-5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-sm tracking-wide shadow-lg shadow-cyan-500/25 hover:shadow-cyan-400/40 transition-all duration-300 flex items-center justify-center gap-2 active:scale-[0.99]">
+                    <span id="btn-text">Masuk ke Dasbor</span>
+                    <svg id="btn-arrow" class="w-4 h-4 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                    </svg>
+                    <!-- Spinner Loading -->
+                    <svg id="btn-spinner" class="hidden animate-spin w-5 h-5 text-slate-950" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                </button>
+            </form>
+
+            <!-- Footer -->
+            <div class="mt-7 pt-5 border-t border-slate-800/80 text-center">
+                <p class="text-xs text-slate-500">
+                    &copy; 2026 <span class="text-slate-300 font-medium">ParkQR Smart Mobility</span>. Powered by Google Cloud.
+                </p>
+            </div>
+        </div>
+
+        <!-- ===================================================================
+             TAMPILAN TRANSISI PENGALIHAN KE DASBOR APPS SCRIPT (z-10)
+             =================================================================== -->
+        <div id="success-card" class="hidden relative z-10 w-full max-w-md bg-slate-900/85 backdrop-blur-md border border-emerald-500/30 rounded-3xl p-8 shadow-2xl text-center">
+            <div class="w-20 h-20 mx-auto mb-5 rounded-full bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-emerald-400 shadow-lg shadow-emerald-500/20">
+                <svg class="w-10 h-10 animate-bounce" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                </svg>
+            </div>
+            <span class="inline-block px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-2">
+                Autentikasi Berhasil
+            </span>
+            <h2 class="font-display text-2xl font-bold text-white">
+                Mengalihkan ke Dasbor...
+            </h2>
+            <p class="text-sm text-slate-300 mt-2 leading-relaxed">
+                Kredensial <span class="text-cyan-400 font-semibold">parkqr</span> terverifikasi. Membuka panel kontrol ParkQR 2026.
+            </p>
+            <div class="mt-6">
+                <a id="manual-redirect-link" href="https://script.google.com/macros/s/AKfycbx0WjROpJ45gV6EYckRO9t1wUZtWPUwoPXXQg5_kM3_JfbtyR_wBehvq31xz_TNZYqL/exec" 
+                   target="_top"
+                   class="inline-flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition-all">
+                    <span>Buka Dasbor Sekarang</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                    </svg>
+                </a>
+            </div>
+        </div>
+    </main>
+
+    <!-- =====================================================================
+         JAVASCRIPT: SMOOTH WIND LEAVES (5,4,3,4,2,1,5,3 | 3s), SLIDER, & AUTH
+         ===================================================================== -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // =================================================================
+            // 1. SMOOTH PHYSICS WIND LEAVES (BEHIND LOGIN CARD, 60FPS RAF)
+            //    Pola Jumlah Daun: 5, 4, 3, 4, 2, 1, 5, 3 | Jeda: 3 Detik
+            // =================================================================
+            const panelArea = document.getElementById('login-panel-area');
+            const leavesLayer = document.getElementById('wind-leaves-layer');
+            const leafSequence = [5, 4, 3, 4, 2, 1, 5, 3];
+            let sequenceStep = 0;
+            const activeLeaves = [];
+
+            const leafColors = [
+                { fill: '#34d399', vein: '#065f46' }, // Emerald
+                { fill: '#10b981', vein: '#064e3b' }, // Hijau segar
+                { fill: '#a3e635', vein: '#3f6212' }, // Lime lembut
+                { fill: '#2dd4bf', vein: '#115e59' }, // Teal
+                { fill: '#fbbf24', vein: '#92400e' }  // Emas hangat
+            ];
+
+            function buildLeafHTML(colorObj, size) {
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none">
+                        <path d="M27.5 4.5C18.5 4.5 9.2 8.8 5.6 17.5C4.2 20.9 4.4 24.4 5.5 26.5C7.6 27.6 11.1 27.8 14.5 26.4C23.2 22.8 27.5 13.5 27.5 4.5Z" 
+                              fill="${colorObj.fill}" fill-opacity="0.82"/>
+                        <path d="M5.5 26.5C11.5 20.5 18.5 13.5 27.5 4.5" 
+                              stroke="${colorObj.vein}" stroke-width="1.4" stroke-linecap="round"/>
+                        <path d="M13 19L11 14M18 14L16 9.5M15 17L20 18.5M19.5 12.5L23.5 13.5" 
+                              stroke="${colorObj.vein}" stroke-width="1" stroke-linecap="round" stroke-opacity="0.65"/>
+                    </svg>
+                `;
+            }
+
+            function spawnSmoothLeafWave(count) {
+                const areaWidth = panelArea.clientWidth || 600;
+                const areaHeight = panelArea.clientHeight || 700;
+                const now = performance.now();
+
+                for (let i = 0; i < count; i++) {
+                    const el = document.createElement('div');
+                    el.className = 'wind-leaf';
+
+                    const size = Math.floor(Math.random() * 14) + 20; // 20px - 34px
+                    const colorObj = leafColors[Math.floor(Math.random() * leafColors.length)];
+                    el.innerHTML = buildLeafHTML(colorObj, size);
+                    el.style.opacity = '0';
+                    leavesLayer.appendChild(el);
+
+                    // Parameter gerak organik mulus (tanpa patah-patah)
+                    const delayMs = i * 180 + Math.random() * 160;
+                    const durationMs = 4600 + Math.random() * 1600; // 4.6s - 6.2s melayang pelan & mulus
+                    const startX = -50;
+                    const endX = areaWidth + 60;
+                    const baseY = areaHeight * (0.1 + Math.random() * 0.78);
+                    const driftY = (Math.random() - 0.35) * 140; // Arah angin sedikit naik/turun
+                    const waveAmp = 18 + Math.random() * 26;     // Amplitudo ayunan gelombang angin
+                    const waveFreq = 1.6 + Math.random() * 1.4;  // Frekuensi ayunan lembut
+                    const startRot = Math.random() * 360;
+                    const rotSpeed = (Math.random() > 0.5 ? 1 : -1) * (240 + Math.random() * 220);
+                    const flutterSpeed = 3 + Math.random() * 2.5; // Efek daun berputar tipis tertiup angin
+
+                    activeLeaves.push({
+                        el,
+                        startTime: now + delayMs,
+                        duration: durationMs,
+                        startX,
+                        endX,
+                        baseY,
+                        driftY,
+                        waveAmp,
+                        waveFreq,
+                        startRot,
+                        rotSpeed,
+                        flutterSpeed
+                    });
+                }
+            }
+
+            // Loop animasi 60fps menggunakan requestAnimationFrame (super smooth)
+            function animateLeaves(currentTime) {
+                for (let i = activeLeaves.length - 1; i >= 0; i--) {
+                    const leaf = activeLeaves[i];
+                    const elapsed = currentTime - leaf.startTime;
+
+                    if (elapsed < 0) continue; // Menunggu stagger delay
+
+                    const progress = elapsed / leaf.duration;
+
+                    if (progress >= 1) {
+                        if (leaf.el.parentNode) leaf.el.parentNode.removeChild(leaf.el);
+                        activeLeaves.splice(i, 1);
+                        continue;
+                    }
+
+                    // Kurva percepatan angin lembut (ease-in-out sinusoidal)
+                    const x = leaf.startX + (leaf.endX - leaf.startX) * progress;
+                    const waveOffset = Math.sin(progress * Math.PI * 2 * leaf.waveFreq) * leaf.waveAmp;
+                    const y = leaf.baseY + (leaf.driftY * progress) + waveOffset;
+
+                    // Rotasi 2D & kemiringan 3D halus saat tertiup angin
+                    const rotZ = leaf.startRot + leaf.rotSpeed * progress;
+                    const tiltX = Math.sin(progress * Math.PI * leaf.flutterSpeed) * 32;
+                    const tiltY = Math.cos(progress * Math.PI * leaf.flutterSpeed) * 24;
+
+                    // Fade-in di 15% awal & fade-out mulus di 18% akhir
+                    let alpha = 0.88;
+                    if (progress < 0.15) {
+                        alpha = (progress / 0.15) * 0.88;
+                    } else if (progress > 0.82) {
+                        alpha = ((1 - progress) / 0.18) * 0.88;
+                    }
+
+                    leaf.el.style.opacity = alpha.toFixed(3);
+                    leaf.el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotateZ(${rotZ.toFixed(1)}deg) rotateX(${tiltX.toFixed(1)}deg) rotateY(${tiltY.toFixed(1)}deg)`;
+                }
+
+                requestAnimationFrame(animateLeaves);
+            }
+
+            requestAnimationFrame(animateLeaves);
+
+            function triggerNextLeafMod() {
+                const count = leafSequence[sequenceStep];
+                spawnSmoothLeafWave(count);
+                sequenceStep = (sequenceStep + 1) % leafSequence.length;
+            }
+
+            // Mulai langsung dengan gelombang pertama (5 daun), lalu jeda setiap 3 detik
+            triggerNextLeafMod();
+            setInterval(triggerNextLeafMod, 3000);
+
+
+            // =================================================================
+            // 2. DATA CAPTION UNTUK 6 GAMBAR UNSPLASH
+            // =================================================================
+            const slidesData = [
+                {
+                    tag: "Manajemen Parkir Pintar",
+                    title: "Akses Gerbang Otomatis Berbasis QR Cepat",
+                    desc: "Pantau kapasitas lahan parkir, transaksi non-tunai, dan analitik kendaraan secara real-time dalam satu dasbor terpadu."
+                },
+                {
+                    tag: "Mobilitas Urban Modern",
+                    title: "Kurangi Antrean dengan Pemindaian Tanpa Sentuh",
+                    desc: "Teknologi pemrosesan cepat di setiap gerbang masuk dan keluar untuk kenyamanan pengendara di jam sibuk."
+                },
+                {
+                    tag: "Ekosistem Kota Cerdas",
+                    title: "Integrasi Data Parkir Skala Kota & Gedung",
+                    desc: "Hubungkan berbagai lokasi parkir komersial, perkantoran, dan pusat perbelanjaan dalam satu jaringan cloud."
+                },
+                {
+                    tag: "Siap Era Kendaraan Listrik",
+                    title: "Dukungan Zona Parkir & Pengisian Daya EV",
+                    desc: "Kelola slot khusus kendaraan listrik lengkap dengan pemantauan status ketersediaan berbasis sensor pintar."
+                },
+                {
+                    tag: "Arsitektur & Efisiensi Ruang",
+                    title: "Optimalisasi Okupansi Lahan Bertingkat",
+                    desc: "Panduan arah otomatis membantu pengendara menemukan slot kosong lebih cepat dan hemat bahan bakar."
+                },
+                {
+                    tag: "Keamanan Cloud Terpadu",
+                    title: "Perlindungan Infrastruktur & Enkripsi Tinggi",
+                    desc: "Didukung infrastruktur Google Cloud untuk keandalan akses data dan manajemen operasional parkir 24/7."
+                }
+            ];
+
+            const slideElements = document.querySelectorAll('.slide-item');
+            const dotButtons = document.querySelectorAll('.dot-btn');
+            const slideTag = document.getElementById('slide-tag');
+            const slideTitle = document.getElementById('slide-title');
+            const slideDesc = document.getElementById('slide-desc');
+            const slideCounter = document.getElementById('slide-counter');
+            const prevBtn = document.getElementById('prev-slide');
+            const nextBtn = document.getElementById('next-slide');
+
+            let currentSlide = 0;
+            const totalSlides = slideElements.length;
+            let slideInterval;
+
+            function goToSlide(index) {
+                currentSlide = (index + totalSlides) % totalSlides;
+
+                slideElements.forEach((el, idx) => {
+                    if (idx === currentSlide) {
+                        el.classList.remove('slide-inactive');
+                        el.classList.add('slide-active');
+                    } else {
+                        el.classList.remove('slide-active');
+                        el.classList.add('slide-inactive');
+                    }
+                });
+
+                dotButtons.forEach((dot, idx) => {
+                    if (idx === currentSlide) {
+                        dot.classList.remove('w-2.5', 'bg-white/35');
+                        dot.classList.add('w-8', 'bg-cyan-400');
+                    } else {
+                        dot.classList.remove('w-8', 'bg-cyan-400');
+                        dot.classList.add('w-2.5', 'bg-white/35');
+                    }
+                });
+
+                const data = slidesData[currentSlide];
+                slideTag.textContent = data.tag;
+                slideTitle.textContent = data.title;
+                slideDesc.textContent = data.desc;
+                slideCounter.textContent = `0${currentSlide + 1} / 0${totalSlides}`;
+            }
+
+            function startAutoSlide() {
+                stopAutoSlide();
+                slideInterval = setInterval(() => {
+                    goToSlide(currentSlide + 1);
+                }, 4800);
+            }
+
+            function stopAutoSlide() {
+                if (slideInterval) clearInterval(slideInterval);
+            }
+
+            nextBtn.addEventListener('click', () => {
+                goToSlide(currentSlide + 1);
+                startAutoSlide();
+            });
+
+            prevBtn.addEventListener('click', () => {
+                goToSlide(currentSlide - 1);
+                startAutoSlide();
+            });
+
+            dotButtons.forEach((dot) => {
+                dot.addEventListener('click', () => {
+                    const targetIndex = parseInt(dot.getAttribute('data-slide'), 10);
+                    goToSlide(targetIndex);
+                    startAutoSlide();
+                });
+            });
+
+            startAutoSlide();
+
+
+            // =================================================================
+            // 3. LOGIKA FORM LOGIN VIA GOOGLE.SCRIPT.RUN
+            // =================================================================
+            const loginForm = document.getElementById('login-form');
+            const loginCard = document.getElementById('login-card');
+            const successCard = document.getElementById('success-card');
+            const usernameInput = document.getElementById('username');
+            const passwordInput = document.getElementById('password');
+            const togglePasswordBtn = document.getElementById('toggle-password');
+            const eyeOpen = document.getElementById('eye-open');
+            const eyeClosed = document.getElementById('eye-closed');
+            const alertBox = document.getElementById('alert-box');
+            const alertMessage = document.getElementById('alert-message');
+            const submitBtn = document.getElementById('submit-btn');
+            const btnText = document.getElementById('btn-text');
+            const btnArrow = document.getElementById('btn-arrow');
+            const btnSpinner = document.getElementById('btn-spinner');
+            const manualRedirectLink = document.getElementById('manual-redirect-link');
+
+            togglePasswordBtn.addEventListener('click', () => {
+                const isPassword = passwordInput.type === 'password';
+                passwordInput.type = isPassword ? 'text' : 'password';
+                eyeOpen.classList.toggle('hidden', isPassword);
+                eyeClosed.classList.toggle('hidden', !isPassword);
+            });
+
+            function setLoading(isLoading) {
+                submitBtn.disabled = isLoading;
+                btnText.textContent = isLoading ? 'Memverifikasi...' : 'Masuk ke Dasbor';
+                btnArrow.classList.toggle('hidden', isLoading);
+                btnSpinner.classList.toggle('hidden', !isLoading);
+            }
+
+            function showError(msg) {
+                alertMessage.textContent = msg;
+                alertBox.classList.remove('hidden');
+                loginCard.classList.remove('animate-shake');
+                void loginCard.offsetWidth;
+                loginCard.classList.add('animate-shake');
+            }
+
+            loginForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                alertBox.classList.add('hidden');
+
+                const enteredUser = usernameInput.value.trim();
+                const enteredPass = passwordInput.value;
+
+                if (!enteredUser || !enteredPass) {
+                    showError('Harap isi nama pengguna dan kata sandi terlebih dahulu.');
+                    return;
+                }
+
+                setLoading(true);
+
+                if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    google.script.run
+                        .withSuccessHandler((res) => {
+                            setLoading(false);
+                            if (res && res.success && res.dashboardHtml) {
+                                loginCard.classList.add('hidden');
+                                successCard.classList.remove('hidden');
+
+                                setTimeout(() => {
+                                    document.open();
+                                    document.write(res.dashboardHtml);
+                                    document.close();
+                                }, 600);
+                            } else {
+                                showError((res && res.message) || 'Nama pengguna atau kata sandi salah.');
+                            }
+                        })
+                        .withFailureHandler((err) => {
+                            setLoading(false);
+                            showError('Gagal terhubung ke server Apps Script: ' + err.message);
+                        })
+                        .verifyLogin(enteredUser, enteredPass);
+                } else {
+                    setTimeout(() => {
+                        setLoading(false);
+                        if (enteredUser === 'parkqr' && enteredPass === 'smart2026') {
+                            loginCard.classList.add('hidden');
+                            successCard.classList.remove('hidden');
+                        } else {
+                            showError('Nama pengguna atau kata sandi tidak sesuai.');
+                        }
+                    }, 500);
+                }
+            });
+        });
+    </script>
+</body>
+</html>

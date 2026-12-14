@@ -8,12 +8,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,16 +32,22 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -68,6 +71,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -84,29 +90,26 @@ private const val FRONT_GEOMETRIC_ASSET_URI =
 private const val FRONT_3D_DECOR_ASSET_URI =
     "file:///android_asset/smartpark_3d_decor.png"
 
-private val SAMPLE_VEHICLE_PLATES = listOf(
-    "DK 1234 AB",
-    "L 4509 XQ",
-    "N 7723 UV",
-    "AB 5512 CD",
-    "F 9091 GH",
-)
-
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WelcomeIntroScreen(
     initialPlate: String,
     isLoggingIn: Boolean,
     loginError: String?,
     onClearError: () -> Unit,
-    onLoginWithPlate: (String) -> Unit,
+    onLoginWithPlate: (plate: String, securityPin: String, ownerVerification: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var plateInput by rememberSaveable { mutableStateOf(initialPlate) }
+    var pinInput by rememberSaveable { mutableStateOf("") }
+    var ownerProofInput by rememberSaveable { mutableStateOf("") }
+    var showPin by rememberSaveable { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(initialPlate) {
-        if (plateInput.isBlank() && initialPlate.isNotBlank()) {
+        if (initialPlate.isBlank()) {
+            plateInput = ""
+            pinInput = ""
+        } else if (plateInput.isBlank()) {
             plateInput = initialPlate
         }
     }
@@ -189,20 +192,31 @@ fun WelcomeIntroScreen(
                     }
 
                     Surface(
-                        color = EmeraldSuccess.copy(alpha = 0.2f),
+                        color = EmeraldSuccess.copy(alpha = 0.22f),
                         shape = RoundedCornerShape(50),
                         border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.6f)),
                     ) {
-                        Text(
-                            text = "5-Section Active",
+                        Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFF6EE7B7),
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Security,
+                                contentDescription = "Cyber Security Aktif",
+                                tint = Color(0xFF6EE7B7),
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "Proteksi 2FA Aktif",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFF6EE7B7),
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Center Brand & Decorative 3D Showcase
                 val heroTransition = rememberInfiniteTransition(label = "welcome_3d_float")
@@ -216,7 +230,7 @@ fun WelcomeIntroScreen(
                     label = "welcome_3d_y",
                 )
 
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -266,7 +280,7 @@ fun WelcomeIntroScreen(
                             }
 
                             Text(
-                                text = "Masuk menggunakan plat nomor kendaraan Anda untuk membaca QR aktif, sisa saldo, masa aktif 30 hari, dan riwayat kendaraan.",
+                                text = "Masuk menggunakan plat nomor kendaraan, PIN keamanan pribadi, dan verifikasi pemilik agar saldo & QR Anda terlindungi penuh.",
                                 style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
                                 color = Color.White.copy(alpha = 0.9f),
                             )
@@ -346,20 +360,20 @@ fun WelcomeIntroScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Vehicle License Plate Login Card
+                // Protected Vehicle License Plate Login Card (NO quick-pick plate list!)
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFF0B1324).copy(alpha = 0.92f),
+                        containerColor = Color(0xFF0B1324).copy(alpha = 0.94f),
                     ),
                     border = BorderStroke(1.dp, BrightCyan.copy(alpha = 0.45f)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(11.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -372,11 +386,50 @@ fun WelcomeIntroScreen(
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
-                                text = "Masuk dengan Plat Nomor Mobil",
+                                text = "Akses Pribadi Kendaraan",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = Color.White,
                             )
                         }
+
+                        Surface(
+                            color = EmeraldSuccess.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Security,
+                                    contentDescription = null,
+                                    tint = Color(0xFF6EE7B7),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "Data plat bersifat pribadi. Enkripsi PBKDF2-SHA256 & penguncian otomatis aktif mencegah penyalahgunaan saldo.",
+                                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 15.sp),
+                                    color = Color(0xFFD1FAE5),
+                                )
+                            }
+                        }
+
+                        val fieldColors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = BrightCyan,
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                            focusedLabelColor = BrightCyan,
+                            unfocusedLabelColor = Color.White.copy(alpha = 0.72f),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = BrightCyan,
+                            errorBorderColor = CoralError,
+                            errorLabelColor = CoralError,
+                            focusedContainerColor = Color.White.copy(alpha = 0.06f),
+                            unfocusedContainerColor = Color.White.copy(alpha = 0.04f),
+                        )
 
                         OutlinedTextField(
                             value = plateInput,
@@ -385,7 +438,7 @@ fun WelcomeIntroScreen(
                                 if (loginError != null) onClearError()
                             },
                             label = { Text("Plat Nomor Kendaraan") },
-                            placeholder = { Text("Contoh: DK 1234 AB") },
+                            placeholder = { Text("Ketik plat kendaraan Anda") },
                             singleLine = true,
                             isError = loginError != null,
                             textStyle = MaterialTheme.typography.titleLarge.copy(
@@ -396,28 +449,100 @@ fun WelcomeIntroScreen(
                             ),
                             keyboardOptions = KeyboardOptions(
                                 capitalization = KeyboardCapitalization.Characters,
+                                imeAction = ImeAction.Next,
+                            ),
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_login_plate"),
+                        )
+
+                        OutlinedTextField(
+                            value = pinInput,
+                            onValueChange = { raw ->
+                                val digits = raw.filter { it.isDigit() }.take(6)
+                                pinInput = digits
+                                if (loginError != null) onClearError()
+                            },
+                            label = { Text("PIN Keamanan Pribadi (6 Digit)") },
+                            placeholder = { Text("••••••") },
+                            singleLine = true,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Lock,
+                                    contentDescription = null,
+                                    tint = BrightCyan,
+                                )
+                            },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { showPin = !showPin },
+                                    modifier = Modifier.minimumInteractiveComponentSize(),
+                                ) {
+                                    Icon(
+                                        imageVector = if (showPin) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                        contentDescription = if (showPin) "Sembunyikan PIN" else "Tampilkan PIN",
+                                        tint = Color.White.copy(alpha = 0.75f),
+                                    )
+                                }
+                            },
+                            visualTransformation = if (showPin) VisualTransformation.None else PasswordVisualTransformation(),
+                            isError = loginError != null,
+                            textStyle = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 3.sp,
+                                color = Color.White,
+                            ),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.NumberPassword,
+                                imeAction = ImeAction.Next,
+                            ),
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_login_pin"),
+                        )
+
+                        OutlinedTextField(
+                            value = ownerProofInput,
+                            onValueChange = {
+                                ownerProofInput = it
+                                if (loginError != null) onClearError()
+                            },
+                            label = { Text("Verifikasi Pemilik (Email / ID Transaksi)") },
+                            placeholder = { Text("Wajib saat aktivasi awal / daftar baru") },
+                            supportingText = {
+                                Text(
+                                    text = "Kosongkan bila PIN kendaraan ini sudah terikat di perangkat ini.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.6f),
+                                )
+                            },
+                            singleLine = true,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.AlternateEmail,
+                                    contentDescription = null,
+                                    tint = BrightCyan,
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Email,
                                 imeAction = ImeAction.Done,
                             ),
                             keyboardActions = KeyboardActions(
                                 onDone = {
                                     keyboardController?.hide()
-                                    if (!isLoggingIn) onLoginWithPlate(plateInput)
+                                    if (!isLoggingIn) {
+                                        onLoginWithPlate(plateInput, pinInput, ownerProofInput)
+                                    }
                                 }
                             ),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = BrightCyan,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
-                                focusedLabelColor = BrightCyan,
-                                unfocusedLabelColor = Color.White.copy(alpha = 0.72f),
-                                cursorColor = BrightCyan,
-                                errorBorderColor = CoralError,
-                                errorLabelColor = CoralError,
-                                focusedContainerColor = Color.White.copy(alpha = 0.06f),
-                                unfocusedContainerColor = Color.White.copy(alpha = 0.04f),
-                            ),
+                            colors = fieldColors,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("input_login_plate"),
+                                .testTag("input_login_owner_proof"),
                         )
 
                         if (loginError != null) {
@@ -447,51 +572,10 @@ fun WelcomeIntroScreen(
                             }
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Pilih cepat plat kendaraan terdaftar:",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.68f),
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                SAMPLE_VEHICLE_PLATES.forEach { samplePlate ->
-                                    val isSelected = plateInput.trim().equals(samplePlate, ignoreCase = true)
-                                    Surface(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable {
-                                                plateInput = samplePlate
-                                                onClearError()
-                                            }
-                                            .testTag("sample_plate_${samplePlate.replace(" ", "_")}"),
-                                        color = if (isSelected) BrightCyan.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f),
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (isSelected) BrightCyan else Color.White.copy(alpha = 0.2f),
-                                        ),
-                                    ) {
-                                        Text(
-                                            text = samplePlate,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontFamily = JetBrainsMono,
-                                                fontWeight = FontWeight.Bold,
-                                            ),
-                                            color = if (isSelected) BrightCyan else Color.White.copy(alpha = 0.88f),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
                         Button(
                             onClick = {
                                 keyboardController?.hide()
-                                onLoginWithPlate(plateInput)
+                                onLoginWithPlate(plateInput, pinInput, ownerProofInput)
                             },
                             enabled = !isLoggingIn,
                             modifier = Modifier
@@ -514,12 +598,12 @@ fun WelcomeIntroScreen(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "Memuat Data Plat...",
+                                    text = "Memverifikasi Keamanan...",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                 )
                             } else {
                                 Text(
-                                    text = "Masuk & Muat Transaksi Plat",
+                                    text = "Verifikasi & Masuk",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -535,3 +619,4 @@ fun WelcomeIntroScreen(
         }
     }
 }
+

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,16 +21,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.PersonPinCircle
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,13 +55,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import com.example.ui.theme.BrightCyan
+import com.example.ui.theme.MidnightSlate
 import com.example.domain.model.GateTapLog
 import com.example.domain.model.ParkingMember
 import com.example.domain.model.ParkingSection
@@ -108,6 +118,14 @@ fun SectionHomeScreen(
             // 5-Image Unsplash Slide Banner
             item {
                 UnsplashBannerCarousel()
+            }
+
+            // Compact Mini-Welcome Showcase Panel (5 attached images + Back to Welcome button)
+            item {
+                DashboardMiniWelcomePanel(
+                    activePlate = uiState.loggedInPlate,
+                    onBackToWelcome = onSwitchPlate,
+                )
             }
 
             // Grab-Style Flexbox Menu
@@ -690,3 +708,278 @@ private fun HomeTopUpVerificationCard(
         }
     }
 }
+
+private data class DashboardShowcaseImage(
+    val assetUri: String,
+    val label: String,
+)
+
+private val dashboardShowcaseImages = listOf(
+    DashboardShowcaseImage(
+        assetUri = "file:///android_asset/dashboard_showcase_1.jpg",
+        label = "Analitik",
+    ),
+    DashboardShowcaseImage(
+        assetUri = "file:///android_asset/dashboard_showcase_2.jpg",
+        label = "SmartPark",
+    ),
+    DashboardShowcaseImage(
+        assetUri = "file:///android_asset/dashboard_showcase_3.jpg",
+        label = "Nusantara",
+    ),
+    DashboardShowcaseImage(
+        assetUri = "file:///android_asset/dashboard_showcase_4.jpg",
+        label = "Layanan",
+    ),
+    DashboardShowcaseImage(
+        assetUri = "file:///android_asset/dashboard_showcase_5.jpg",
+        label = "Petugas",
+    ),
+)
+
+@Composable
+private fun DashboardMiniWelcomePanel(
+    activePlate: String,
+    onBackToWelcome: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var previewImage by remember { mutableStateOf<DashboardShowcaseImage?>(null) }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("dashboard_mini_welcome_panel"),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MidnightSlate),
+        border = BorderStroke(1.dp, BrightCyan.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            AsyncImage(
+                model = "file:///android_asset/welcome_geometric_bg.jpg",
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF0F172A).copy(alpha = 0.82f),
+                                Color(0xFF0F172A).copy(alpha = 0.94f),
+                            ),
+                        )
+                    ),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // Mini Welcome Header Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Surface(
+                            color = BrightCyan.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, BrightCyan.copy(alpha = 0.45f)),
+                        ) {
+                            Text(
+                                text = "6*IND.CV",
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 10.sp,
+                                ),
+                                color = BrightCyan,
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Laman Pembuka • SmartPark QR",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                            )
+                            Text(
+                                text = if (activePlate.isNotBlank()) {
+                                    "Sesi Terproteksi • Plat $activePlate"
+                                } else {
+                                    "CV Enam Bintan Indonesia"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = Color.White.copy(alpha = 0.72f),
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = EmeraldSuccess.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.5f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Security,
+                                contentDescription = "Keamanan Aktif",
+                                tint = Color(0xFF6EE7B7),
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = "Aman",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                ),
+                                color = Color(0xFF6EE7B7),
+                            )
+                        }
+                    }
+                }
+
+                // All 5 Compact Images in One Single Row inside the Panel
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dashboard_showcase_five_images"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    dashboardShowcaseImages.forEachIndexed { index, item ->
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(78.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { previewImage = item }
+                                .testTag("dashboard_showcase_img_${index + 1}"),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                            color = Color(0xFF1E293B),
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                AsyncImage(
+                                    model = item.assetUri,
+                                    contentDescription = item.label,
+                                    contentScale = ContentScale.Crop,
+                                    alignment = Alignment.TopCenter,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .align(Alignment.BottomCenter)
+                                        .background(Color(0xFF0F172A).copy(alpha = 0.72f))
+                                        .padding(horizontal = 3.dp, vertical = 2.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = item.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Button to Return to Welcome/Front Screen
+                Button(
+                    onClick = onBackToWelcome,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("btn_dashboard_back_to_welcome"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BrightCyan,
+                        contentColor = MidnightSlate,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Filled.Home,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Kembali ke Laman Pembuka",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    )
+                }
+            }
+        }
+    }
+
+    previewImage?.let { item ->
+        Dialog(onDismissRequest = { previewImage = null }) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MidnightSlate,
+                border = BorderStroke(1.dp, BrightCyan.copy(alpha = 0.45f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AsyncImage(
+                        model = item.assetUri,
+                        contentDescription = item.label,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(300.dp)
+                            .clip(RoundedCornerShape(14.dp)),
+                    )
+                    Text(
+                        text = "${item.label} • SmartPark QR 6*IND.CV",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                    )
+                    Button(
+                        onClick = { previewImage = null },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BrightCyan,
+                            contentColor = MidnightSlate,
+                        ),
+                    ) {
+                        Text("Tutup")
+                    }
+                }
+            }
+        }
+    }
+}
+

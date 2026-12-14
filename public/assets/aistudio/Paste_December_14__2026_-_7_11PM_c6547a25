@@ -1,0 +1,984 @@
+// ============================================================================
+// KONFIGURASI GERBANG LOGIN PORTAL (BERSIH & LENGKAP)
+// ============================================================================
+const PORTAL_USER = "parkqr";
+const PORTAL_PASS = "smart2026";
+
+const TOPUP_REQUEST_SHEET_NAME = 'Permohonan_TopUp';
+
+function doGet(e) {
+  initStorageSheets();
+  initTopUpRequestSheet();
+  getAdminPin();
+  getServerSecretKey();
+
+  if (e && e.parameter && e.parameter.action === 'getDashboardData') {
+    const res = getDashboardData(e.parameter.pin || '');
+    if (res.status === 'success' && e.parameter.plat) {
+      const targetPlat = String(e.parameter.plat).replace(/\s+/g, '').toUpperCase();
+      res.transaksi = (res.transaksi || []).filter(
+        t => String(t.plat || '').replace(/\s+/g, '').toUpperCase() === targetPlat
+      );
+      res.arsip = (res.arsip || []).filter(
+        a => String(a.plat || '').replace(/\s+/g, '').toUpperCase() === targetPlat
+      );
+      res.permohonanTopUp = (res.permohonanTopUp || []).filter(
+        p => String(p.plat || '').replace(/\s+/g, '').toUpperCase() === targetPlat
+      );
+    }
+    return ContentService
+      .createTextOutput(JSON.stringify(res))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('ParkQR — Gerbang Login Sistem Parkir Pintar')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1.0');
+}
+
+function doPost(e) {
+  try {
+    const payload = e && e.postData && e.postData.contents
+      ? JSON.parse(e.postData.contents)
+      : {};
+
+    let result;
+    switch (payload.action) {
+      case 'ajukanTopUpParkir':
+        result = ajukanTopUpParkir(payload);
+        break;
+      case 'verifikasiTopUpAdmin':
+        result = verifikasiTopUpAdmin(payload.requestId, payload.keputusan, payload.catatanAdmin || '');
+        break;
+      case 'prosesTapGateParkir':
+        result = prosesTapGateParkir(payload.qrToken || '');
+        break;
+      case 'reaktivasiUserArsip':
+        result = reaktivasiUserArsip(payload.idTransaksi || payload.id || '');
+        break;
+      case 'getDashboardData':
+        result = getDashboardData(payload.pin || '');
+        break;
+      default:
+        result = { status: 'error', message: 'Aksi tidak dikenali.' };
+    }
+
+    return ContentService
+      .createTextOutput(JSON.stringify(result))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function initTopUpRequestSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(TOPUP_REQUEST_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(TOPUP_REQUEST_SHEET_NAME);
+    const headers = [
+      'ID Permohonan', 'Waktu Ajuan', 'Nama', 'Plat Nomor', 'Email',
+      'Alamat', 'Kategori', 'Nominal (Rp)', 'Metode Bayar', 'Rekening / Counter',
+      'Bukti Transfer', 'Catatan User', 'Status Verifikasi', 'Catatan Admin'
+    ];
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.getRange(1, 1, 1, headers.length)
+      .setBackground('#1e293b')
+      .setFontColor('#ffffff')
+      .setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function ajukanTopUpParkir(formData) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(10000);
+    const { archiveSheet } = initStorageSheets();
+    const reqSheet = initTopUpRequestSheet();
+
+    const sanitize = (v) => String(v || '').trim().replace(/^[=+\-@]+/, '');
+    const nama = sanitize(formData.nama);
+    const plat = sanitize(formData.plat).toUpperCase();
+    const email = sanitize(formData.email).toLowerCase();
+    const alamat = sanitize(formData.alamat || 'Terdaftar via SmartPark User');
+    const kategori = String(formData.kategori || '');
+    const nominalTopup = parseInt(formData.nominalTopup, 10);
+    const metode = String(formData.metodePembayaran || 'TRANSFER').toUpperCase();
+    const bankTujuan = sanitize(formData.bankTujuan || 'Loket Counter Kantor Pusat');
+    const buktiBase64 = String(formData.buktiBase64 || '');
+    const catatanUser = sanitize(formData.catatanUser || '');
+
+    if (!nama || !plat || !email) throw new Error('Nama, Plat Nomor, dan Email wajib diisi.');
+    if (!HARGA_PARKIR[kategori]) throw new Error('Kategori kendaraan tidak valid.');
+    if (isNaN(nominalTopup) || nominalTopup < MIN_TOPUP || nominalTopup > MAX_TOPUP) {
+      throw new Error('Nominal top-up harus antara Rp 20.000 hingga Rp 100.000.');
+    }
+    if (metode === 'TRANSFER' && !buktiBase64) {
+      throw new Error('Wajib melampirkan bukti transfer.');
+    }
+
+    const platHash = hashPlatNomor(plat);
+    const archiveData = archiveSheet.getDataRange().getValues();
+    for (let a = 1; a < archiveData.length; a++) {
+      if (archiveData[a][3] === platHash) {
+        throw new Error(`Plat ${plat} berada di Arsip_Sementara (${archiveData[a][0]}). Lakukan reaktivasi terlebih dahulu.`);
+      }
+    }
+
+    const now = new Date();
+    const stamp = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyyMMddHHmmss');
+    const requestId = `REQ-${stamp}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const waktuStr = Utilities.formatDate(now, Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
+
+    reqSheet.appendRow([
+      requestId, waktuStr, nama, plat, email, alamat, kategori,
+      nominalTopup, metode, bankTujuan, buktiBase64.substring(0, 48000),
+      catatanUser, 'MENUNGGU_VERIFIKASI', ''
+    ]);
+
+    return {
+      status: 'success',
+      message: 'Permohonan top-up diterima. Menunggu verifikasi Admin.',
+      data: {
+        requestId: requestId,
+        waktu: waktuStr,
+        nama: nama,
+        plat: plat,
+        email: email,
+        alamat: alamat,
+        kategori: kategori,
+        nominalTopup: nominalTopup,
+        metodePembayaran: metode,
+        bankTujuan: bankTujuan,
+        buktiUrl: buktiBase64.substring(0, 48000),
+        catatanUser: catatanUser,
+        status: 'MENUNGGU_VERIFIKASI',
+        catatanAdmin: ''
+      }
+    };
+  } catch (err) {
+    return { status: 'error', message: err.toString() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function verifikasiTopUpAdmin(requestId, keputusan, catatanAdmin) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    const reqSheet = initTopUpRequestSheet();
+    const data = reqSheet.getDataRange().getValues();
+    let targetRow = -1;
+    let row = null;
+
+    for (let r = 1; r < data.length; r++) {
+      if (String(data[r][0]).trim() === String(requestId).trim()) {
+        targetRow = r + 1;
+        row = data[r];
+        break;
+      }
+    }
+    if (targetRow === -1) throw new Error('ID Permohonan tidak ditemukan.');
+    if (String(row[12]) !== 'MENUNGGU_VERIFIKASI') {
+      throw new Error(`Permohonan sudah diproses (${row[12]}).`);
+    }
+
+    if (String(keputusan).toUpperCase() === 'APPROVE') {
+      const trxRes = buatTransaksiParkir({
+        nama: row[2],
+        plat: row[3],
+        email: row[4],
+        alamat: row[5],
+        kategori: row[6],
+        nominalTopup: row[7]
+      });
+      if (trxRes.status !== 'success') {
+        throw new Error(trxRes.message || 'Gagal menerbitkan saldo.');
+      }
+      reqSheet.getRange(targetRow, 13).setValue('DISETUJUI');
+      reqSheet.getRange(targetRow, 14).setValue(catatanAdmin || `Disetujui -> ${trxRes.data.id}`);
+      return {
+        status: 'success',
+        message: `Top-Up ${requestId} disetujui! Saldo ${trxRes.data.plat} aktif (${trxRes.data.id}).`,
+        transaksi: trxRes.data
+      };
+    } else {
+      reqSheet.getRange(targetRow, 13).setValue('DITOLAK');
+      reqSheet.getRange(targetRow, 14).setValue(catatanAdmin || 'Bukti pembayaran / nominal tidak sesuai.');
+      return {
+        status: 'success',
+        message: `Permohonan ${requestId} ditolak.`
+      };
+    }
+  } catch (err) {
+    return { status: 'error', message: err.toString() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+
+function verifyLogin(username, password) {
+  const userClean = String(username || "").trim();
+  const passClean = String(password || "");
+
+  if (userClean === PORTAL_USER && passClean === PORTAL_PASS) {
+    const dashboardHtml = HtmlService.createTemplateFromFile('Dashboard')
+      .evaluate()
+      .getContent();
+
+    return {
+      success: true,
+      dashboardHtml: dashboardHtml,
+      message: "Autentikasi berhasil! Membuka Dasbor SmartPark..."
+    };
+  }
+
+  return {
+    success: false,
+    message: "Nama pengguna atau kata sandi tidak sesuai. Silakan periksa kembali."
+  };
+}
+
+
+
+
+/**
+ * SmartPark Admin - 5 Section Multi-Sheet + Cold-Storage Archiving (30 Days)
+ * Fitur:
+ * - 5 Section Aktif (1.000 baris/section) + 1 Sheet 'Arsip_Sementara'
+ * - Auto-Archive jika tidak ada transaksi/penggunaan >= 30 hari
+ * - Reaktivasi Kantor Pusat berdasarkan ID Transaksi
+ * - Top-Up Rp 20.000 - Rp 100.000 + Rollover Saldo Otomatis
+ * - Enkripsi PII (PIN Admin) + Token QR HMAC-SHA256
+ */
+
+const TOTAL_SECTIONS = 5;
+const MAX_ROWS_PER_SECTION = 1000;
+const ARCHIVE_SHEET_NAME = 'Arsip_Sementara';
+const INACTIVE_DAYS_LIMIT = 30; // 1 bulan penuh (30 hari)
+
+const MIN_TOPUP = 20000;
+const MAX_TOPUP = 100000;
+
+const HARGA_PARKIR = {
+  'Motor': 1000,
+  'MPV/Wagon': 5000,
+  'Truck/Tronton/Bus': 5500
+};
+
+function getAdminPin() {
+  const props = PropertiesService.getScriptProperties();
+  let pin = props.getProperty('ADMIN_PIN');
+  if (!pin) {
+    pin = '123456';
+    props.setProperty('ADMIN_PIN', pin);
+  }
+  return String(pin).trim();
+}
+
+function getServerSecretKey() {
+  const props = PropertiesService.getScriptProperties();
+  let secret = props.getProperty('SMARTPARK_SECRET_KEY');
+  if (!secret) {
+    secret = Utilities.getUuid() + '-' + Utilities.getUuid();
+    props.setProperty('SMARTPARK_SECRET_KEY', secret);
+  }
+  return secret;
+}
+
+function encryptDataWithPin(plainText) {
+  const pin = getAdminPin();
+  const serverSalt = getServerSecretKey();
+  const iv = Utilities.getUuid().replace(/-/g, '').substring(0, 12);
+  const plainBytes = Utilities.newBlob(plainText, 'UTF-8').getBytes();
+  const cipherBytes = [];
+  let keyStream = [];
+  let blockIndex = 0;
+
+  for (let i = 0; i < plainBytes.length; i++) {
+    if (i % 32 === 0) {
+      keyStream = Utilities.computeHmacSha256Signature(`${iv}:${blockIndex}:${serverSalt}`, pin);
+      blockIndex++;
+    }
+    cipherBytes.push(plainBytes[i] ^ keyStream[i % 32]);
+  }
+  return `ENC:${iv}:${Utilities.base64EncodeWebSafe(cipherBytes)}`;
+}
+
+function decryptDataWithPin(encryptedText, inputPin) {
+  if (!encryptedText || !String(encryptedText).startsWith('ENC:')) return encryptedText;
+  const parts = String(encryptedText).split(':');
+  if (parts.length !== 3) return '[Format Rusak]';
+  const iv = parts[1];
+  const cipherBytes = Utilities.base64DecodeWebSafe(parts[2]);
+  const serverSalt = getServerSecretKey();
+  const plainBytes = [];
+  let keyStream = [];
+  let blockIndex = 0;
+
+  for (let i = 0; i < cipherBytes.length; i++) {
+    if (i % 32 === 0) {
+      keyStream = Utilities.computeHmacSha256Signature(`${iv}:${blockIndex}:${serverSalt}`, String(inputPin).trim());
+      blockIndex++;
+    }
+    plainBytes.push(cipherBytes[i] ^ keyStream[i % 32]);
+  }
+  return Utilities.newBlob(plainBytes).getDataAsString('UTF-8');
+}
+
+function maskSensitiveData(nama, plat, email, alamat) {
+  const maskStr = (str, start, end) => {
+    if (!str) return '-';
+    const s = String(str).trim();
+    if (s.length <= start + end) return s[0] + '***';
+    return s.substring(0, start) + '***' + s.substring(s.length - end);
+  };
+  let maskedEmail = '***@***';
+  if (email && email.includes('@')) {
+    const [user, domain] = email.split('@');
+    maskedEmail = maskStr(user, 2, 0) + '@' + domain;
+  }
+  return {
+    nama: maskStr(nama, 2, 1),
+    plat: maskStr(plat, 2, 2),
+    email: maskedEmail,
+    alamat: maskStr(alamat, 6, 0) + ' (Terenkripsi)'
+  };
+}
+
+function hashPlatNomor(plat) {
+  const cleanPlat = String(plat).replace(/\s+/g, '').toUpperCase();
+  const secret = getServerSecretKey();
+  const bytes = Utilities.computeHmacSha256Signature(cleanPlat, secret);
+  return bytes.map(b => ('0' + (b & 0xFF).toString(16)).slice(-2)).join('').substring(0, 16).toUpperCase();
+}
+
+function generateSecureQRToken(idTransaksi, kategori, saldoAktif) {
+  const secretKey = getServerSecretKey();
+  const rawMessage = `${idTransaksi}|${kategori}|${saldoAktif}`;
+  const signatureBytes = Utilities.computeHmacSha256Signature(rawMessage, secretKey);
+  const signatureHex = signatureBytes
+    .map(byte => ('0' + (byte & 0xFF).toString(16)).slice(-2))
+    .join('')
+    .substring(0, 16)
+    .toUpperCase();
+  return `${idTransaksi}.${signatureHex}`;
+}
+
+/**
+ * Header Standar 10 Kolom (Ditambah kolom Terakhir Aktif untuk deteksi 30 hari)
+ */
+function getStandardHeaders() {
+  return [
+    'ID Transaksi',               // 0
+    'Waktu Daftar / Top-Up',      // 1
+    'Identitas & Alamat (Encrypted)', // 2
+    'Plat Hash (Index)',          // 3
+    'Kategori Kendaraan',         // 4
+    'Top-Up Baru (Rp)',           // 5
+    'Sisa Saldo Rollover (Rp)',   // 6
+    'Total Saldo Aktif (Rp)',     // 7
+    'Status',                     // 8
+    'Terakhir Aktif'              // 9 (Timestamp penggunaan terakhir)
+  ];
+}
+
+/**
+ * Inisialisasi 5 Section Aktif + 1 Sheet Arsip_Sementara
+ */
+function initStorageSheets() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const headers = getStandardHeaders();
+
+  const sections = [];
+  for (let s = 1; s <= TOTAL_SECTIONS; s++) {
+    const sheetName = `Section_${s}`;
+    let sheet = ss.getSheetByName(sheetName);
+    if (!sheet) {
+      sheet = ss.insertSheet(sheetName);
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sheet.getRange(1, 1, 1, headers.length)
+        .setBackground('#0f172a')
+        .setFontColor('#ffffff')
+        .setFontWeight('bold');
+      sheet.setFrozenRows(1);
+      sheet.setColumnWidths(1, headers.length, 155);
+    }
+    sections.push(sheet);
+  }
+
+  // Inisialisasi Sheet Arsip Sementara
+  let archiveSheet = ss.getSheetByName(ARCHIVE_SHEET_NAME);
+  if (!archiveSheet) {
+    archiveSheet = ss.insertSheet(ARCHIVE_SHEET_NAME);
+    const archiveHeaders = [...headers, 'Waktu Diarsipkan', 'Section Asal'];
+    archiveSheet.getRange(1, 1, 1, archiveHeaders.length).setValues([archiveHeaders]);
+    archiveSheet.getRange(1, 1, 1, archiveHeaders.length)
+      .setBackground('#7c2d12')
+      .setFontColor('#ffffff')
+      .setFontWeight('bold');
+    archiveSheet.setFrozenRows(1);
+    archiveSheet.setColumnWidths(1, archiveHeaders.length, 155);
+  }
+
+  return { sections, archiveSheet };
+}
+
+function getAvailableSectionSheet(sections) {
+  for (let i = 0; i < sections.length; i++) {
+    const currentRows = Math.max(0, sections[i].getLastRow() - 1);
+    if (currentRows < MAX_ROWS_PER_SECTION) {
+      return { sheet: sections[i], sectionNumber: i + 1, usedRows: currentRows };
+    }
+  }
+  return null;
+}
+
+
+
+function verifyAdminPin(inputPin) {
+  return String(inputPin).trim() === getAdminPin();
+}
+
+/**
+ * JOB PENGARSIPAN OTOMATIS (Pindahkan user tidak aktif >= 30 hari ke Arsip_Sementara)
+ * Bisa dipanggil manual dari tombol Dashboard atau dijadwalkan harian via Trigger Apps Script.
+ */
+function jalankanPengarsipanOtomatis() {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    const { sections, archiveSheet } = initStorageSheets();
+    const now = new Date();
+    const msPerDay = 1000 * 60 * 60 * 24;
+    let totalDiarsipkan = 0;
+
+    for (let s = 0; s < sections.length; s++) {
+      const sheet = sections[s];
+      const sectionName = `Section_${s + 1}`;
+      const data = sheet.getDataRange().getValues();
+      if (data.length <= 1) continue;
+
+      const rowsToArchive = [];
+      const rowIndicesToDelete = [];
+
+      for (let r = 1; r < data.length; r++) {
+        const row = data[r];
+        if (!row[0]) continue;
+
+        const status = String(row[8]);
+        const lastActiveRaw = row[9] || row[1]; // Fallback ke waktu daftar jika kosong
+        const lastActiveDate = lastActiveRaw instanceof Date ? lastActiveRaw : new Date(lastActiveRaw);
+        
+        const diffDays = Math.floor((now.getTime() - lastActiveDate.getTime()) / msPerDay);
+
+        // Jika tidak digunakan >= 30 hari (1 bulan penuh)
+        if (diffDays >= INACTIVE_DAYS_LIMIT) {
+          const archivedRow = [...row];
+          archivedRow[8] = 'NONAKTIF_ARSIP';
+          archivedRow.push(now);          // Kolom 10: Waktu Diarsipkan
+          archivedRow.push(sectionName);  // Kolom 11: Section Asal
+          
+          rowsToArchive.push(archivedRow);
+          rowIndicesToDelete.push(r + 1); // 1-based row index
+        }
+      }
+
+      // Tulis batch ke Arsip_Sementara agar hemat waktu eksekusi
+      if (rowsToArchive.length > 0) {
+        const startRow = archiveSheet.getLastRow() + 1;
+        archiveSheet.getRange(startRow, 1, rowsToArchive.length, rowsToArchive[0].length).setValues(rowsToArchive);
+        
+        // Hapus dari sheet aktif mulai dari baris terbawah agar indeks tidak bergeser
+        for (let d = rowIndicesToDelete.length - 1; d >= 0; d--) {
+          sheet.deleteRow(rowIndicesToDelete[d]);
+        }
+        totalDiarsipkan += rowsToArchive.length;
+      }
+    }
+
+    return {
+      status: 'success',
+      archivedCount: totalDiarsipkan,
+      message: totalDiarsipkan > 0 
+        ? `${totalDiarsipkan} akun tidak aktif (>= 30 hari) berhasil dipindahkan ke Arsip Sementara.` 
+        : 'Tidak ada akun yang melewati batas inaktif 30 hari.'
+    };
+  } catch (error) {
+    return { status: 'error', message: error.toString() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * REAKTIVASI AKUN DARI ARSIP SEMENTARA (Dilakukan Petugas di Kantor Pusat)
+ */
+function reaktivasiUserArsip(idTransaksiInput) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    const targetId = String(idTransaksiInput || '').trim().toUpperCase();
+    if (!targetId) {
+      throw new Error('Masukkan ID Transaksi yang akan diaktifkan kembali.');
+    }
+
+    const { sections, archiveSheet } = initStorageSheets();
+    const targetSection = getAvailableSectionSheet(sections);
+    if (!targetSection) {
+      throw new Error('Seluruh 5 Section aktif penuh (5.000/5.000). Tidak dapat memulihkan akun saat ini.');
+    }
+
+    const archiveData = archiveSheet.getDataRange().getValues();
+    let foundRowIndex = -1;
+    let foundRowData = null;
+
+    for (let r = 1; r < archiveData.length; r++) {
+      if (String(archiveData[r][0]).trim().toUpperCase() === targetId) {
+        foundRowIndex = r + 1;
+        foundRowData = archiveData[r];
+        break;
+      }
+    }
+
+    if (foundRowIndex === -1) {
+      throw new Error(`ID Transaksi "${targetId}" tidak ditemukan di sheet Arsip_Sementara.`);
+    }
+
+    const now = new Date();
+    // Ambil 10 kolom standar untuk dikembalikan ke Section aktif
+    const restoredRow = foundRowData.slice(0, 10);
+    restoredRow[8] = 'AKTIF'; // Ubah status kembali AKTIF
+    restoredRow[9] = now;     // Reset Terakhir Aktif ke hari ini (berlaku 30 hari ke depan)
+
+    // Masukkan ke Section aktif yang tersedia dan hapus dari Arsip
+    targetSection.sheet.appendRow(restoredRow);
+    archiveSheet.deleteRow(foundRowIndex);
+
+    return {
+      status: 'success',
+      message: `ID ${targetId} berhasil diaktifkan kembali dan dipindahkan ke Section_${targetSection.sectionNumber} dengan masa aktif baru 30 hari.`
+    };
+  } catch (error) {
+    return { status: 'error', message: error.toString() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Mengambil KPI, Data Aktif 5 Section, dan Data Arsip Sementara
+ */
+function getDashboardData(adminPin) {
+  try {
+    const { sections, archiveSheet } = initStorageSheets();
+    const isUnlocked = adminPin && verifyAdminPin(adminPin);
+    if (adminPin && !isUnlocked) {
+      return { status: 'error', message: 'PIN Admin salah! Dekripsi ditolak.' };
+    }
+
+    let totalPendapatan = 0;
+    let totalTransaksi = 0;
+    let totalSaldoAktifBeredar = 0;
+    let kategoriStats = {
+      'Motor': { trx: 0, pendapatan: 0 },
+      'MPV/Wagon': { trx: 0, pendapatan: 0 },
+      'Truck/Tronton/Bus': { trx: 0, pendapatan: 0 }
+    };
+
+    const sectionStats = [];
+    const transaksiList = [];
+    const arsipList = [];
+    const internalPin = getAdminPin();
+    const now = new Date();
+    const msPerDay = 1000 * 60 * 60 * 24;
+
+    // 1. Baca 5 Section Aktif
+    for (let s = 0; s < sections.length; s++) {
+      const sheet = sections[s];
+      const sectionName = `Section_${s + 1}`;
+      const data = sheet.getDataRange().getValues();
+      const rows = data.slice(1);
+      const count = rows.length;
+
+      sectionStats.push({
+        name: sectionName,
+        used: count,
+        max: MAX_ROWS_PER_SECTION,
+        percent: Math.round((count / MAX_ROWS_PER_SECTION) * 100)
+      });
+
+      totalTransaksi += count;
+
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const row = rows[i];
+        if (!row[0]) continue;
+
+        const id = String(row[0]);
+        const waktu = row[1] instanceof Date
+          ? Utilities.formatDate(row[1], Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm')
+          : String(row[1]);
+        const encryptedPII = String(row[2]);
+        const kategori = String(row[4]);
+        const topupBaru = Number(row[5]) || 0;
+        const rolloverLama = Number(row[6]) || 0;
+        const totalSaldoAktif = Number(row[7]) || 0;
+        const status = String(row[8] || 'AKTIF');
+        
+        const lastActiveDate = row[9] instanceof Date ? row[9] : (row[1] instanceof Date ? row[1] : now);
+        const idleDays = Math.max(0, Math.floor((now.getTime() - lastActiveDate.getTime()) / msPerDay));
+        const sisaHariAktif = Math.max(0, INACTIVE_DAYS_LIMIT - idleDays);
+
+        totalPendapatan += topupBaru;
+        if (status === 'AKTIF') totalSaldoAktifBeredar += totalSaldoAktif;
+
+        if (kategoriStats[kategori]) {
+          kategoriStats[kategori].trx += 1;
+          kategoriStats[kategori].pendapatan += topupBaru;
+        }
+
+        let piiObj = { nama: '-', plat: '-', email: '-', alamat: '-' };
+        try {
+          const parsed = JSON.parse(decryptDataWithPin(encryptedPII, internalPin));
+          piiObj = { nama: parsed.n || '-', plat: parsed.p || '-', email: parsed.e || '-', alamat: parsed.a || '-' };
+        } catch (err) {}
+
+        const displayPII = isUnlocked ? piiObj : maskSensitiveData(piiObj.nama, piiObj.plat, piiObj.email, piiObj.alamat);
+        const hargaTarif = HARGA_PARKIR[kategori] || 1000;
+
+        transaksiList.push({
+          section: sectionName,
+          id: id,
+          waktu: waktu,
+          nama: displayPII.nama,
+          plat: displayPII.plat,
+          email: displayPII.email,
+          alamat: displayPII.alamat,
+          kategori: kategori,
+          topupBaru: topupBaru,
+          rolloverLama: rolloverLama,
+          totalSaldoAktif: totalSaldoAktif,
+          estimasiTap: Math.floor(totalSaldoAktif / hargaTarif),
+          sisaHariAktif: sisaHariAktif,
+          qrPayload: generateSecureQRToken(id, kategori, totalSaldoAktif),
+          status: status
+        });
+      }
+    }
+
+    // 2. Baca Sheet Arsip_Sementara
+    const arsipData = archiveSheet.getDataRange().getValues().slice(1);
+    for (let a = arsipData.length - 1; a >= 0; a--) {
+      const row = arsipData[a];
+      if (!row[0]) continue;
+
+      const id = String(row[0]);
+      const encryptedPII = String(row[2]);
+      const kategori = String(row[4]);
+      const saldoMengendap = Number(row[7]) || 0;
+      const tglArsip = row[10] instanceof Date
+        ? Utilities.formatDate(row[10], Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm')
+        : String(row[10] || '-');
+      const sectionAsal = String(row[11] || '-');
+
+      let piiObj = { nama: '-', plat: '-', email: '-', alamat: '-' };
+      try {
+        const parsed = JSON.parse(decryptDataWithPin(encryptedPII, internalPin));
+        piiObj = { nama: parsed.n || '-', plat: parsed.p || '-', email: parsed.e || '-', alamat: parsed.a || '-' };
+      } catch (err) {}
+
+      const displayPII = isUnlocked ? piiObj : maskSensitiveData(piiObj.nama, piiObj.plat, piiObj.email, piiObj.alamat);
+
+      arsipList.push({
+        id: id,
+        nama: displayPII.nama,
+        plat: displayPII.plat,
+        email: displayPII.email,
+        kategori: kategori,
+        saldoMengendap: saldoMengendap,
+        tglArsip: tglArsip,
+        sectionAsal: sectionAsal
+      });
+    }
+
+    transaksiList.sort((a, b) => b.id.localeCompare(a.id));
+
+    const reqSheet = initTopUpRequestSheet();
+    const reqRows = reqSheet.getDataRange().getValues().slice(1);
+    const permohonanList = [];
+    for (let p = reqRows.length - 1; p >= 0; p--) {
+      const r = reqRows[p];
+      if (!r[0]) continue;
+      permohonanList.push({
+        requestId: String(r[0]),
+        waktu: String(r[1]),
+        nama: String(r[2]),
+        plat: String(r[3]),
+        email: String(r[4]),
+        alamat: String(r[5]),
+        kategori: String(r[6]),
+        nominalTopup: Number(r[7]) || 0,
+        metodePembayaran: String(r[8]),
+        bankTujuan: String(r[9]),
+        buktiUrl: String(r[10] || ''),
+        catatanUser: String(r[11] || ''),
+        status: String(r[12] || 'MENUNGGU_VERIFIKASI'),
+        catatanAdmin: String(r[13] || '')
+      });
+    }
+
+    return {
+      status: 'success',
+      unlocked: Boolean(isUnlocked),
+      kpi: {
+        totalPendapatan: totalPendapatan,
+        totalTransaksi: totalTransaksi,
+        totalMaxKapasitas: TOTAL_SECTIONS * MAX_ROWS_PER_SECTION,
+        totalSaldoAktifBeredar: totalSaldoAktifBeredar,
+        totalDiarsipkan: arsipList.length,
+        kategoriStats: kategoriStats,
+        sectionStats: sectionStats,
+        permohonanTopUp: permohonanList
+      },
+      transaksi: transaksiList,
+      arsip: arsipList
+    };
+  } catch (error) {
+    return { status: 'error', message: error.toString() };
+  }
+}
+
+/**
+ * Proses Top-Up Saldo (Rp 20.000 - Rp 100.000) + Cek Arsip & Rollover Saldo
+ */
+function buatTransaksiParkir(formData) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(10000);
+
+    const { sections, archiveSheet } = initStorageSheets();
+    const targetSection = getAvailableSectionSheet(sections);
+    if (!targetSection) {
+      throw new Error('Kapasitas seluruh 5 Section (5.000 kuota) penuh! Jalankan Pengarsipan Otomatis terlebih dahulu.');
+    }
+
+    const kategori = String(formData.kategori || '');
+    const nominalTopup = parseInt(formData.nominalTopup, 10);
+
+    const sanitize = (val) => String(val || '').trim().replace(/^[=+\-@]+/, '');
+    const nama = sanitize(formData.nama);
+    const plat = sanitize(formData.plat).toUpperCase();
+    const email = sanitize(formData.email).toLowerCase();
+    const alamat = sanitize(formData.alamat);
+
+    if (!nama || !plat || !email || !alamat) {
+      throw new Error('Nama, Plat Nomor, Email, dan Alamat KTP wajib diisi lengkap.');
+    }
+    if (!HARGA_PARKIR[kategori]) {
+      throw new Error('Kategori kendaraan tidak valid.');
+    }
+    if (isNaN(nominalTopup) || nominalTopup < MIN_TOPUP || nominalTopup > MAX_TOPUP) {
+      throw new Error('Nominal pembelian saldo harus antara Rp 20.000 hingga Rp 100.000.');
+    }
+
+    const platHash = hashPlatNomor(plat);
+
+    // Cek apakah plat nomor ini sedang dibekukan di Arsip_Sementara
+    const archiveData = archiveSheet.getDataRange().getValues();
+    for (let a = 1; a < archiveData.length; a++) {
+      if (archiveData[a][3] === platHash) {
+        throw new Error(`Plat ${plat} berstatus NONAKTIF di Arsip Sementara (ID: ${archiveData[a][0]}). Harap lakukan Reaktivasi di Kantor Pusat terlebih dahulu.`);
+      }
+    }
+
+    let sisaSaldoSebelumnya = 0;
+
+    // Cari sisa saldo AKTIF di 5 Section untuk digabungkan (Rollover)
+    for (let s = 0; s < sections.length; s++) {
+      const sheet = sections[s];
+      const data = sheet.getDataRange().getValues();
+      for (let r = 1; r < data.length; r++) {
+        if (data[r][3] === platHash && data[r][8] === 'AKTIF') {
+          const saldoLama = Number(data[r][7]) || 0;
+          sisaSaldoSebelumnya += saldoLama;
+          sheet.getRange(r + 1, 8).setValue(0);
+          sheet.getRange(r + 1, 9).setValue('DIGABUNG_ROLLOVER');
+        }
+      }
+    }
+
+    const totalSaldoBaru = nominalTopup + sisaSaldoSebelumnya;
+    const hargaTarif = HARGA_PARKIR[kategori];
+    const estimasiTap = Math.floor(totalSaldoBaru / hargaTarif);
+    const sisaReceh = totalSaldoBaru % hargaTarif;
+
+    const now = new Date();
+    const timestampStr = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyyMMddHHmmss');
+    const randomCode = Math.floor(1000 + Math.random() * 9000);
+    const idTransaksi = `PRK-S${targetSection.sectionNumber}-${timestampStr}-${randomCode}`;
+
+    const encryptedPII = encryptDataWithPin(JSON.stringify({ n: nama, p: plat, e: email, a: alamat }));
+    const secureQrToken = generateSecureQRToken(idTransaksi, kategori, totalSaldoBaru);
+
+    targetSection.sheet.appendRow([
+      idTransaksi,
+      now,
+      encryptedPII,
+      platHash,
+      kategori,
+      nominalTopup,
+      sisaSaldoSebelumnya,
+      totalSaldoBaru,
+      'AKTIF',
+      now // Terakhir Aktif
+    ]);
+
+    return {
+      status: 'success',
+      data: {
+        section: `Section_${targetSection.sectionNumber}`,
+        id: idTransaksi,
+        waktu: Utilities.formatDate(now, Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss'),
+        nama: nama,
+        plat: plat,
+        kategori: kategori,
+        topupBaru: nominalTopup,
+        rolloverLama: sisaSaldoSebelumnya,
+        totalSaldoAktif: totalSaldoBaru,
+        estimasiTap: estimasiTap,
+        sisaReceh: sisaReceh,
+        qrPayload: secureQrToken
+      }
+    };
+  } catch (error) {
+    return { status: 'error', message: error.toString() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Fungsi Validasi & Pemotongan Saldo di Gate Parkir
+ * Otomatis memperbarui kolom 'Terakhir Aktif' dan mengecek status Arsip.
+ */
+function prosesTapGateParkir(qrToken) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(10000);
+    if (!qrToken || !qrToken.includes('.')) {
+      return { success: false, message: 'Format QR tidak valid!' };
+    }
+    const [idTransaksi, providedSig] = qrToken.split('.');
+    const { sections, archiveSheet } = initStorageSheets();
+
+    // 1. Cek di 5 Section Aktif
+    for (let s = 0; s < sections.length; s++) {
+      const sheet = sections[s];
+      const data = sheet.getDataRange().getValues();
+      for (let r = 1; r < data.length; r++) {
+        if (data[r][0] === idTransaksi) {
+          const kategori = data[r][4];
+          const saldoSaatIni = Number(data[r][7]) || 0;
+          const status = data[r][8];
+          const tarif = HARGA_PARKIR[kategori];
+
+          const expectedSig = generateSecureQRToken(idTransaksi, kategori, saldoSaatIni).split('.')[1];
+          if (providedSig !== expectedSig) {
+            return { success: false, message: 'QR Code Palsu / Tidak Valid!' };
+          }
+          if (status !== 'AKTIF') {
+            return { success: false, message: `Voucher tidak aktif (${status}).` };
+          }
+          if (saldoSaatIni < tarif) {
+            return {
+              success: false,
+              needTopup: true,
+              sisaSaldo: saldoSaatIni,
+              tarif: tarif,
+              message: `Saldo kurang (Sisa Rp ${saldoSaatIni}, Tarif Rp ${tarif}). Wajib isi ulang!`
+            };
+          }
+
+          const sisaSetelahTap = saldoSaatIni - tarif;
+          const now = new Date();
+          sheet.getRange(r + 1, 8).setValue(sisaSetelahTap);
+          sheet.getRange(r + 1, 10).setValue(now); // Perbarui Terakhir Aktif agar tidak masuk arsip
+
+          return {
+            success: true,
+            kategori: kategori,
+            tarifDipotong: tarif,
+            sisaSaldo: sisaSetelahTap,
+            newQrToken: generateSecureQRToken(idTransaksi, kategori, sisaSetelahTap),
+            message: 'Silakan Masuk! Saldo dipotong & masa aktif diperpanjang 30 hari.'
+          };
+        }
+      }
+    }
+
+    // 2. Cek apakah ID berada di Arsip_Sementara
+    const archiveData = archiveSheet.getDataRange().getValues();
+    for (let a = 1; a < archiveData.length; a++) {
+      if (archiveData[a][0] === idTransaksi) {
+        return {
+          success: false,
+          archived: true,
+          message: `AKUN NONAKTIF: Saldo tidak digunakan selama > 30 hari. Harap ke Kantor Pusat dengan ID (${idTransaksi}) untuk aktivasi kembali.`
+        };
+      }
+    }
+
+    return { success: false, message: 'ID Transaksi tidak ditemukan.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Mengambil gambar teller dari Google Drive secara aman (Base64 Fallback)
+ * Berguna jika file di Google Drive belum disetel ke publik (Anyone with the link)
+ */
+function getTellerImageBase64() {
+  try {
+    const fileId = '1egCVBDXQ-gZp0daDrv3j3ah6kcW0SmAe';
+    const file = DriveApp.getFileById(fileId);
+    const blob = file.getBlob();
+    const base64 = Utilities.base64Encode(blob.getBytes());
+    const mimeType = blob.getContentType();
+    return `data:${mimeType};base64,${base64}`;
+  } catch (e) {
+    return '';
+  }
+}
+
+/**
+ * Mengambil 3 aset gambar Splash Screen (Gunung Ebulobo, Logo Nagekeo, RSUD Aeramo)
+ * dalam format Base64 langsung dari Google Drive agar 100% bebas blokir izin.
+ */
+function getSplashAssetsBase64() {
+  const assetIds = {
+    ebulobo: '1UPJtCbuzvGuO4mg3q47PguyxS_KwNysN',
+    logoNagekeo: '15YMJyoM5mhmqmhiNSi2ycQ3Xrt17NFhZ',
+    rsudAeramo: '1flTfc-VdOow5369UODqOfVCk83lfN5K-'
+  };
+
+  const result = {};
+  for (const [key, id] of Object.entries(assetIds)) {
+    try {
+      const file = DriveApp.getFileById(id);
+      const blob = file.getBlob();
+      const base64 = Utilities.base64Encode(blob.getBytes());
+      result[key] = `data:${blob.getContentType()};base64,${base64}`;
+    } catch (e) {
+      result[key] = '';
+    }
+  }
+  return result;
+}

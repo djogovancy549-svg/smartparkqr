@@ -99,4 +99,44 @@ class SmartParkCryptoTest {
             com.example.domain.model.TopUpRequestStatus.fromApiValue("DITOLAK"),
         )
     }
+
+    @Test
+    fun `security PIN validation rejects weak or non-6-digit PINs and accepts strong PINs`() {
+        assertFalse(SmartParkCrypto.isStrongSecurityPin("123456"))
+        assertFalse(SmartParkCrypto.isStrongSecurityPin("654321"))
+        assertFalse(SmartParkCrypto.isStrongSecurityPin("000000"))
+        assertFalse(SmartParkCrypto.isStrongSecurityPin("112211"))
+        assertFalse(SmartParkCrypto.isStrongSecurityPin("12345"))
+        assertFalse(SmartParkCrypto.isStrongSecurityPin("12a456"))
+        assertTrue(SmartParkCrypto.isStrongSecurityPin("492817"))
+        assertTrue(SmartParkCrypto.isStrongSecurityPin("837194"))
+    }
+
+    @Test
+    fun `PBKDF2 salted credential hash matches identical inputs and verifies constant-time`() {
+        val saltA = SmartParkCrypto.generateRandomSaltHex()
+        val saltB = SmartParkCrypto.generateRandomSaltHex()
+        assertFalse(saltA == saltB)
+
+        val hash1 = SmartParkCrypto.hashCredentialWithSalt("492817", "DK1234AB", saltA)
+        val hash2 = SmartParkCrypto.hashCredentialWithSalt("492817", "DK1234AB", saltA)
+        val hashDifferentPlate = SmartParkCrypto.hashCredentialWithSalt("492817", "L4509XQ", saltA)
+        val hashWrongPin = SmartParkCrypto.hashCredentialWithSalt("837194", "DK1234AB", saltA)
+
+        assertTrue(SmartParkCrypto.constantTimeEquals(hash1, hash2))
+        assertFalse(SmartParkCrypto.constantTimeEquals(hash1, hashDifferentPlate))
+        assertFalse(SmartParkCrypto.constantTimeEquals(hash1, hashWrongPin))
+    }
+
+    @Test
+    fun `owner email validation and spreadsheet formula injection sanitization work safely`() {
+        assertTrue(SmartParkCrypto.isValidOwnerEmail("pemilik.kendaraan@domain.co.id"))
+        assertFalse(SmartParkCrypto.isValidOwnerEmail("invalid-email"))
+        assertFalse(SmartParkCrypto.isValidOwnerEmail("a@b"))
+
+        assertEquals("CMD|calc", SmartParkCrypto.sanitizeSpreadsheetInput("=CMD|calc"))
+        assertEquals("100000", SmartParkCrypto.sanitizeSpreadsheetInput("+@=-100000"))
+        assertEquals("Budi Santoso", SmartParkCrypto.sanitizeSpreadsheetInput("  Budi\n\tSantoso  "))
+    }
 }
+

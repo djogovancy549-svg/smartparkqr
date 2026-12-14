@@ -52,7 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -280,10 +279,13 @@ fun ProfileScreen(
 
                     OutlinedTextField(
                         value = plat,
-                        onValueChange = { plat = it.uppercase() },
-                        label = { Text("Plat Nomor Kendaraan Utama") },
+                        onValueChange = { },
+                        readOnly = true,
+                        label = { Text("Plat Nomor Kendaraan Aktif (Terverifikasi)") },
+                        supportingText = {
+                            Text("Untuk berganti kendaraan, kembali ke Laman Pembuka dan verifikasi PIN.")
+                        },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("profile_plate_input"),
